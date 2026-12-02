@@ -44,6 +44,16 @@ STYLE_PHONE = ParagraphStyle(
 )
 STYLE_INFO = ParagraphStyle("InfoStyle", fontName=FONT_NAME, fontSize=9, leading=9)
 
+# Геометрия этикетки. Менять размеры — только здесь.
+LABEL_WIDTH = 57 * mm
+LABEL_HEIGHT = 40 * mm
+HEADER_HEIGHT = 14 * mm
+HEADER_BOTTOM = LABEL_HEIGHT - HEADER_HEIGHT
+QR_SIZE = 13 * mm
+QR_LEFT = 1.5 * mm
+QR_BOTTOM = HEADER_BOTTOM + (HEADER_HEIGHT - QR_SIZE) / 2
+HEADER_TEXT_X = 15 * mm
+
 
 def _ensure_fonts() -> bool:
     """Register bundled fonts once; return False when the files are missing."""
@@ -65,7 +75,7 @@ def _escape(value: object) -> str:
     return html.escape(str(value), quote=False)
 
 
-def _draw_header(canvas, doc, phone: str, width: float) -> None:
+def _draw_header(canvas, doc, phone: str) -> None:
     canvas.saveState()
 
     header_text_elements: list[Flowable] = [
@@ -73,19 +83,6 @@ def _draw_header(canvas, doc, phone: str, width: float) -> None:
         Paragraph("ул Советская 26, г. Керчь", STYLE_HEADER_TEXT),
         Paragraph("8 (978) 762-89-67", STYLE_HEADER_TEXT),
     ]
-
-    # Фрейм для QR-кода, выровнен по одной линии с текстом шапки.
-    qr_frame = Frame(
-        0 * mm,
-        29 * mm,
-        12 * mm,
-        11 * mm,
-        leftPadding=2 * mm,
-        bottomPadding=0,
-        rightPadding=0,
-        topPadding=1 * mm,
-        showBoundary=0,
-    )
 
     clean_phone = "".join(c for c in phone if c.isdigit() or c == "+")
     if not clean_phone:
@@ -96,27 +93,26 @@ def _draw_header(canvas, doc, phone: str, width: float) -> None:
     qr_w = bounds[2] - bounds[0]
     qr_h = bounds[3] - bounds[1]
 
-    target_size = 10 * mm
-    transform = [target_size / qr_w, 0, 0, target_size / qr_h, 0, 0]
-    drawing = Drawing(target_size, target_size, transform=transform)
+    transform = [QR_SIZE / qr_w, 0, 0, QR_SIZE / qr_h, 0, 0]
+    drawing = Drawing(QR_SIZE, QR_SIZE, transform=transform)
     drawing.add(qr_code)
-    qr_frame.addFromList([drawing], canvas)
+    drawing.drawOn(canvas, QR_LEFT, QR_BOTTOM)
 
     header_frame = Frame(
-        12 * mm,
-        29 * mm,
-        width - 12 * mm,
-        11 * mm,
-        leftPadding=2 * mm,
+        HEADER_TEXT_X,
+        HEADER_BOTTOM,
+        LABEL_WIDTH - HEADER_TEXT_X,
+        HEADER_HEIGHT,
+        leftPadding=1 * mm,
         bottomPadding=0,
-        rightPadding=2 * mm,
+        rightPadding=1 * mm,
         topPadding=1 * mm,
         showBoundary=0,
     )
     header_frame.addFromList(header_text_elements, canvas)
 
     canvas.setLineWidth(0.5)
-    canvas.line(0 * mm, 29 * mm, width, 29 * mm)
+    canvas.line(0, HEADER_BOTTOM, LABEL_WIDTH, HEADER_BOTTOM)
     canvas.restoreState()
 
 
@@ -131,8 +127,8 @@ def create_multipage_label(
     if not _ensure_fonts():
         return None
 
-    width = 57 * mm
-    height = 40 * mm
+    width = LABEL_WIDTH
+    height = LABEL_HEIGHT
 
     doc = BaseDocTemplate(filename, pagesize=(width, height))
 
@@ -140,7 +136,7 @@ def create_multipage_label(
         0,
         0,
         width,
-        29 * mm,
+        HEADER_BOTTOM,
         leftPadding=2 * mm,
         bottomPadding=1 * mm,
         rightPadding=2 * mm,
@@ -151,7 +147,7 @@ def create_multipage_label(
     template = PageTemplate(
         id="LabelTemplate",
         frames=[frame],
-        onPage=lambda canvas, doc: _draw_header(canvas, doc, phone, width),
+        onPage=lambda canvas, doc: _draw_header(canvas, doc, phone),
     )
     doc.addPageTemplates([template])
 
