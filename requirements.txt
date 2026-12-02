@@ -1,3 +1,5 @@
+# Direct dependencies: aiogram, aiohttp, reportlab, pillow.
+# The rest of the file is a pip freeze of transitive dependencies.
 aiofiles==25.1.0
 aiogram==3.26.0
 aiohappyeyeballs==2.6.1

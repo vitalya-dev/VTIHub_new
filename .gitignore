@@ -1,1 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Runtime data
+bot_data/
+pdf_cache/
 *.pdf
+
+# Local secrets
+.env
