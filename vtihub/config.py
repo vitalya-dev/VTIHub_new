@@ -61,23 +61,27 @@ def _load_dotenv(path: Path = BASE_DIR / ".env") -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="VTI Hub Ticket Bot on Aiogram 3")
-    parser.add_argument("--token", default="", help="Telegram Bot Token (or VTIHUB_TOKEN)")
-    parser.add_argument("--print", dest="printer_name", default="", help="Printer name for PDFXCview")
-    parser.add_argument("--channel", dest="channel_id", default="", help="Target Channel ID (e.g. -1001234567890)")
-    parser.add_argument("--db", dest="db_path", default="", help="Path to the SQLite database on Samba share")
+    parser.add_argument("--token", default=None, help="Telegram Bot Token (or VTIHUB_TOKEN)")
+    parser.add_argument("--print", dest="printer_name", default=None, help="Printer name for PDFXCview")
+    parser.add_argument("--channel", dest="channel_id", default=None, help="Target Channel ID (e.g. -1001234567890)")
+    parser.add_argument("--db", dest="db_path", default=None, help="Path to the SQLite database on Samba share")
     return parser.parse_args(argv)
 
 
 def load_settings(argv: list[str] | None = None) -> Settings:
-    """Build settings with precedence: CLI > environment > defaults."""
+    """Build settings with precedence: CLI > environment > .env > defaults."""
     _load_dotenv()
     args = parse_args(argv)
 
+    def pick(cli_value: str | None, env_name: str) -> str:
+        # Явно переданный пустой аргумент (--db "") отключает значение из env.
+        return cli_value if cli_value is not None else _env(env_name)
+
     settings = Settings(
-        token=args.token or _env("VTIHUB_TOKEN"),
-        printer_name=args.printer_name or _env("VTIHUB_PRINTER"),
-        channel_id=args.channel_id or _env("VTIHUB_CHANNEL"),
-        db_path=args.db_path or _env("VTIHUB_DB"),
+        token=pick(args.token, "VTIHUB_TOKEN"),
+        printer_name=pick(args.printer_name, "VTIHUB_PRINTER"),
+        channel_id=pick(args.channel_id, "VTIHUB_CHANNEL"),
+        db_path=pick(args.db_path, "VTIHUB_DB"),
         web_app_url=_env("VTIHUB_WEB_APP_URL", DEFAULT_WEB_APP_URL),
         heartbeat_url=_env("VTIHUB_HEARTBEAT_URL", DEFAULT_HEARTBEAT_URL),
         cache_dir=Path(_env("VTIHUB_CACHE_DIR", str(BASE_DIR / "pdf_cache"))),
