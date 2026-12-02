@@ -75,9 +75,8 @@ python VTIHubBot.py --db ""         # без мониторинга БД (отл
 ```bash
 venv/bin/python -m compileall -q VTIHubBot.py ticket_generator.py vtihub
 venv/bin/python -c "from vtihub.app import build_dispatcher; from vtihub.config import load_settings; build_dispatcher(load_settings(['--token','test']))"
-venv/bin/python ticket_generator.py   # создаст test_label.pdf
+venv/bin/python ticket_generator.py   # создаст test_label.pdf (артефакт, игнорируется git)
 node --check ticket_app.js
-git checkout -- test_label.pdf        # файл отслеживается, не коммитить изменение
 ```
 
 Автотестов пока нет. Для изменений в БД/watcher можно поднять временную SQLite (см. историю коммитов) и прогнать `monitor_database` с фейковым ботом.
