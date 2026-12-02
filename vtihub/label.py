@@ -25,8 +25,8 @@ from reportlab.platypus import (
 logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent
-FONT_REGULAR_PATH = str(BASE_DIR / "consola.ttf")
-FONT_BOLD_PATH = str(BASE_DIR / "consolab.ttf")
+FONT_REGULAR_PATH = str(BASE_DIR / "assets" / "consola.ttf")
+FONT_BOLD_PATH = str(BASE_DIR / "assets" / "consolab.ttf")
 FONT_NAME = "Consolas"
 FONT_BOLD_NAME = "Consolas-Bold"
 

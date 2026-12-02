@@ -9,27 +9,31 @@ Telegram-бот приёмки техники (`@VTIHubBot`) + мини-прил
 - Бот принимает данные из Web App, генерирует PDF-этикетку 57×40 мм с QR-кодом, отправляет её пользователю и (опционально) в общий канал.
 - Отдельная фоновая задача следит за внешней SQLite-базой заявок и публикует новые кейсы в канал.
 - Кнопки `🖨️ x1/x2/x3` печатают этикетку локально через `PDFXCview` (Windows).
-- Фронтенд (`ticket_app.html/css/js`) раздаётся через GitHub Pages: <https://vitalya-dev.github.io/VTIHub_new/ticket_app.html>.
+- Фронтенд (`web/ticket_app.html/css/js`) раздаётся через GitHub Pages: <https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.html>.
 
 ## Структура
 
 ```
 VTIHubBot.py            тонкая точка входа: asyncio.run(main())
-ticket_generator.py     генерация PDF (ReportLab + QR)
-ticket_app.html         разметка Web App
-ticket_app.css          стили
-ticket_app.js           форма, история в localStorage, статус бота
+web/
+  ticket_app.html       разметка Web App
+  ticket_app.css        стили
+  ticket_app.js         форма, история в localStorage, статус бота
 vtihub/
   config.py             Settings + argparse + .env/env
   db.py                 read-only доступ к внешней SQLite
   state.py              last_processed_id с hash-защитой
   formatting.py         телефон, хештеги, escape_html
   tickets.py            caption, клавиатура, отправка, обработка кейса из БД
+  label.py              генерация PDF (ReportLab + QR)
   printing.py           печать через PDFXCview
   heartbeat.py          пинг Cloudflare Worker раз в 60 секунд
   watcher.py            мониторинг SQLite и публикация новых кейсов
   handlers.py           /start, текст, web_app_data
   app.py                dispatcher, startup/shutdown, retry, очистка кэша
+  assets/
+    consola.ttf         шрифт этикетки
+    consolab.ttf        жирный шрифт этикетки
 ```
 
 ## Запуск
@@ -68,15 +72,15 @@ python VTIHubBot.py --db ""         # без мониторинга БД (отл
 - **Тексты логов и комментариев — на русском**, идентификаторы — на английском.
 - **Логика не дублируется**: caption/клавиатура/отправка — в `tickets.py`, обработка пачки кейсов — в `watcher._process_batch`.
 - Runtime-папки `bot_data/` и `pdf_cache/` не коммитятся. `last_processed_id` двигается даже при неудачной отправке — это осознанно.
-- `ticket_generator` ищет шрифты относительно своего файла (`consola.ttf`, `consolab.ttf` в корне), а не относительно cwd.
+- `vtihub/label.py` ищет шрифты в `vtihub/assets/` относительно своего файла, а не относительно cwd.
 
 ## Проверка перед коммитом
 
 ```bash
-venv/bin/python -m compileall -q VTIHubBot.py ticket_generator.py vtihub
+venv/bin/python -m compileall -q VTIHubBot.py vtihub
 venv/bin/python -c "from vtihub.app import build_dispatcher; from vtihub.config import load_settings; build_dispatcher(load_settings(['--token','test']))"
-venv/bin/python ticket_generator.py   # создаст test_label.pdf (артефакт, игнорируется git)
-node --check ticket_app.js
+venv/bin/python -m vtihub.label   # создаст test_label.pdf (артефакт, игнорируется git)
+node --check web/ticket_app.js
 ```
 
 Автотестов пока нет. Для изменений в БД/watcher можно поднять временную SQLite (см. историю коммитов) и прогнать `monitor_database` с фейковым ботом.
@@ -84,10 +88,10 @@ node --check ticket_app.js
 ## Деплой
 
 - **Фронтенд**: пуш в `master` → GitHub Pages пересобирается автоматически. Проверка:
-  `curl -I https://vitalya-dev.github.io/VTIHub_new/ticket_app.css` (должно быть 200).
+  `curl -I https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.css` (должно быть 200).
   Если в Telegram виден старый UI — это кэш webview; помогает повторное открытие, либо `?v=N` в `VTIHUB_WEB_APP_URL`.
 - **Бот**: запускается вручную/службой на рабочей машине с Windows (нужен `PDFXCview` для печати). После `git pull` — перезапуск.
-- **Heartbeat** раз в 60 секунд пингует `VTIHUB_HEARTBEAT_URL`; статус-индикатор в Web App читает `WORKER_URL` (константа в `ticket_app.js` и URL воркера в `.env` должны указывать на один воркер).
+- **Heartbeat** раз в 60 секунд пингует `VTIHUB_HEARTBEAT_URL`; статус-индикатор в Web App читает `WORKER_URL` (константа в `web/ticket_app.js` и URL воркера в `.env` должны указывать на один воркер).
 
 ## Коммиты
 

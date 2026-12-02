@@ -11,7 +11,7 @@ from pathlib import Path
 from aiogram import Bot
 from aiogram.types import FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup
 
-import ticket_generator
+from . import label
 
 from .formatting import escape_html, format_phone_number, get_phone_hashtag
 
@@ -139,7 +139,7 @@ async def process_and_send_db_case(
     )
 
     logger.info("Генерация PDF для заявки из БД (ID: %s)...", case_id)
-    pdf_path = ticket_generator.create_multipage_label(
+    pdf_path = label.create_multipage_label(
         filename=unique_filename,
         operator_name=operator_name,
         phone=formatted_phone,

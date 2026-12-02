@@ -17,7 +17,7 @@ from aiogram.types import (
     WebAppInfo,
 )
 
-import ticket_generator
+from . import label
 
 from .config import Settings
 from .formatting import format_phone_number, get_phone_hashtag
@@ -77,7 +77,7 @@ def register_handlers(dp, settings: Settings) -> None:
             )
 
             logger.info("Generating PDF for %s...", operator_name)
-            pdf_path = ticket_generator.create_multipage_label(
+            pdf_path = label.create_multipage_label(
                 filename=unique_filename,
                 operator_name=operator_name,
                 phone=formatted_phone,
