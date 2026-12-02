@@ -64,6 +64,103 @@ python VTIHubBot.py --db ""         # без мониторинга БД (отл
 
 Без `--channel`/`VTIHUB_CHANNEL` кейсы из БД только генерируют PDF и никуда не отправляются. Без `--print` печать отвечает «принтер не настроен».
 
+## Настройка рабочей машины (Windows)
+
+Чек-лист для агента, который разворачивает бота на рабочем ПК с принтером этикеток.
+
+### 1. Зависимости
+
+Нужны: Windows 10/11, Python 3.12+ (проверено на 3.14), Git, SumatraPDF, доступ к Samba-шаре с принтером.
+
+```powershell
+git clone git@github.com:vitalya-dev/VTIHub_new.git
+cd VTIHub_new
+python -m venv venv
+venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### 2. `.env`
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+Минимум для боевого запуска:
+
+```env
+VTIHUB_TOKEN=123456789:AA...
+VTIHUB_DB=\\server\share\cases.db
+VTIHUB_CHANNEL=-1001234567890
+VTIHUB_PRINTER=\\server\printer
+VTIHUB_SUMATRA_PATH=C:\Program Files\SumatraPDF\SumatraPDF.exe
+```
+
+- UNC-пути пишутся как есть, с двумя обратными слэшами в начале: `\\server\share`.
+- Кавычки вокруг значений не обязательны; парсер их снимает.
+- `VTIHUB_STATE_SECRET` желательно заменить на свою строку: от неё зависит защита `bot_data/last_processed_id_*.json`.
+- В git `.env` не попадает. Не коммитить.
+
+### 3. Принтер и SumatraPDF
+
+1. Проверить доступ к шаре: `net view \\server` или открыть `\\server` в Проводнике.
+2. Убедиться, что принтер установлен и печатает тестовую страницу Windows.
+3. В свойствах принтера выставить:
+   - бумага **57×40 мм**;
+   - масштаб **100% / Actual size** (не «Fit to page»);
+   - зазор между этикетками (обычно **2 мм**).
+4. Установить SumatraPDF (путь по умолчанию `C:\Program Files\SumatraPDF\SumatraPDF.exe`).
+5. Проверить печать из CLI:
+
+```powershell
+venv\Scripts\python.exe -m vtihub.label
+& "C:\Program Files\SumatraPDF\SumatraPDF.exe" -print-to "\\server\printer" -silent -print-settings "1x" test_label.pdf
+```
+
+Если этикетка выходит с полями/сдвигом — виноват драйвер/масштаб, а не код. Вместо UNC-имени можно указать локальное имя принтера, как оно видно в «Принтеры и сканеры».
+
+### 4. Запуск и приёмка
+
+```powershell
+venv\Scripts\python.exe VTIHubBot.py
+```
+
+Ожидаемый лог:
+
+```
+✅ Соединение установлено! Бот @... готов.
+Запускаем heartbeat задачу...
+Начинаем мониторинг базы данных: ...
+```
+
+Проверка в Telegram:
+
+1. `/start` → **📄 Новая Заявка** → отправить форму → приходит PDF на одну страницу.
+2. Нажать **🖨️ x1** → печатается одна этикетка, в логе нет ошибок.
+3. Выключить принтер → нажать 🖨️ → должно прийти «❌ Не удалось напечатать», в логе — `код выхода`/таймаут. Это подтверждает, что ошибки не маскируются.
+
+### 5. Автозапуск (NSSM)
+
+```powershell
+nssm install VTIHubBot "C:\VTIHub_new\venv\Scripts\python.exe" "C:\VTIHub_new\VTIHubBot.py"
+nssm set VTIHubBot AppDirectory "C:\VTIHub_new"
+nssm set VTIHubBot AppStdout "C:\VTIHub_new\logs\bot.log"
+nssm set VTIHubBot AppStderr "C:\VTIHub_new\logs\bot.err.log"
+nssm start VTIHubBot
+```
+
+Перед этим создать `logs`. Пути к шрифтам, кэшу и `.env` считаются от файлов проекта, поэтому рабочая папка не критична, но логи удобнее держать в проекте.
+
+### 6. Обновление
+
+```powershell
+git pull
+venv\Scripts\python.exe -m pip install -r requirements.txt
+nssm restart VTIHubBot   # или перезапуск вручную
+```
+
+Нельзя запускать два экземпляра с одним токеном: Telegram вернёт `409 Conflict`, а старт дополнительно делает `delete_webhook(drop_pending_updates=True)`.
+
 ## Правила разработки
 
 - **Не коммитить секреты.** Токен только в `.env`. Если токен попал в git — его нужно перевыпустить у @BotFather.
@@ -93,9 +190,22 @@ node --check web/ticket_app.js
 - **Фронтенд**: пуш в `master` → GitHub Pages пересобирается автоматически. Проверка:
   `curl -I https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.css` (должно быть 200).
   Если в Telegram виден старый UI — это кэш webview; помогает повторное открытие, либо `?v=N` в `VTIHUB_WEB_APP_URL`.
-- **Бот**: запускается вручную/службой на рабочей машине с Windows (нужен `PDFXCview` для печати). После `git pull` — перезапуск.
+- **Бот**: запускается вручную/службой на рабочей машине с Windows (для печати нужен SumatraPDF, fallback — PDFXCview). После `git pull` — перезапуск.
 - **Печать**: принтер TSC/Xprinter расшарен по Samba (`\\server\printer`). Нужен SumatraPDF, его путь берётся из `VTIHUB_SUMATRA_PATH` или стандартных папок; при отсутствии используется PDFXCview. В драйвере принтера один раз выставить бумагу 57×40 мм, масштаб 100% (Actual size) и зазор ролика (обычно 2 мм).
 - **Heartbeat** раз в 60 секунд пингует `VTIHUB_HEARTBEAT_URL`; статус-индикатор в Web App читает `WORKER_URL` (константа в `web/ticket_app.js` и URL воркера в `.env` должны указывать на один воркер).
+
+## Типовые проблемы
+
+- **`409 Conflict` при старте** — с этим токеном уже работает другой экземпляр. Остановить его; два поллинга одновременно невозможны.
+- **«❌ Принтер не настроен»** — пустой `VTIHUB_PRINTER` и не передан `--print`.
+- **«не найден SumatraPDF или PDFXCview»** — проверить `VTIHUB_SUMATRA_PATH` и что exe реально существует.
+- **Этикетка с полями, обрезана или уехала** — драйвер принтера: выставить 57×40 мм, Actual size, без «Fit to page».
+- **Пустая или бледная этикетка** — калибровка зазора/бумаги на принтере, неверный размер носителя.
+- **`База данных не найдена`** — UNC-путь недоступен с этой машины, нет прав на шару или неверный `VTIHUB_DB`. Бот ретраит с растущей задержкой (до 100 попыток).
+- **Старые заявки не публикуются** — при первом запуске без файла состояния `last_id` берётся равным максимальному ID в базе. Это защита от спама старыми кейсами, а не баг.
+- **Тестовый запуск «съел» заявки** — мониторинг двигает `last_id` даже без канала. Для отладки задавать отдельные `VTIHUB_STATE_DIR` и `VTIHUB_CACHE_DIR`.
+- **«Файл памяти поврежден»** — не совпал hash в `last_processed_id_*.json`. Удалить файл (бот начнёт с текущего максимума) или синхронизировать `VTIHUB_STATE_SECRET`.
+- **Статус бота «не в сети» в Web App** — не доходит heartbeat до воркера или `WORKER_URL` в `web/ticket_app.js` не совпадает с реальным воркером.
 
 ## Коммиты
 
