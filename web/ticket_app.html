@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+		/>
+		<title>Приложение Заявок - Новая Заявка</title>
+		<link rel="stylesheet" href="ticket_app.css" />
+	</head>
+	<body>
+		<div class="ticket-container">
+			<div class="top-bar">
+				<div
+					id="botStatus"
+					class="bot-status"
+					title="Статус бота: неизвестно"
+					aria-label="Статус бота: неизвестно"
+				></div>
+			</div>
+
+			<div class="header-wrap">
+				<div class="header">➕ Новая Заявка</div>
+				<button
+					type="button"
+					class="history-toggle-btn"
+					id="openHistoryBtn"
+				>
+					🕒 История
+				</button>
+			</div>
+
+			<div class="input-group">
+				<label for="phone">📞 Телефон Клиента</label>
+				<input
+					type="tel"
+					id="phone"
+					inputmode="tel"
+					placeholder="Введите номер телефона"
+					enterkeyhint="next"
+					aria-label="Телефон клиента"
+				/>
+			</div>
+
+			<div class="input-group">
+				<label for="deviceModel">⚙️ Модель Техники</label>
+				<input
+					type="text"
+					id="deviceModel"
+					placeholder="Например: Lenovo IdeaPad 5"
+					inputmode="text"
+					enterkeyhint="next"
+					autocapitalize="sentences"
+					aria-label="Модель техники"
+				/>
+			</div>
+
+			<div class="input-group">
+				<label for="issueDescription">🛠️ Характер Неисправности</label>
+				<textarea
+					id="issueDescription"
+					placeholder="Например: Не заряжается, разбит экран"
+					inputmode="text"
+					enterkeyhint="next"
+					autocapitalize="sentences"
+					spellcheck="true"
+					data-gramm="false"
+					aria-label="Характер неисправности"
+				></textarea>
+			</div>
+
+			<div class="input-group">
+				<label for="accessories">🔌 Комплектация</label>
+				<input
+					type="text"
+					id="accessories"
+					placeholder="Без комплектации"
+					inputmode="text"
+					enterkeyhint="done"
+					autocapitalize="sentences"
+					aria-label="Комплектация"
+				/>
+				<div class="accessory-buttons">
+					<button
+						type="button"
+						class="accessory-btn"
+						data-accessory="БП"
+					>
+						+БП
+					</button>
+					<button
+						type="button"
+						class="accessory-btn"
+						data-accessory="Сумка"
+					>
+						+Сумка
+					</button>
+					<button
+						type="button"
+						class="accessory-btn"
+						data-accessory="Кабель"
+					>
+						+Кабель
+					</button>
+					<button
+						type="button"
+						class="accessory-btn"
+						data-accessory="Мышь"
+					>
+						+Мышь
+					</button>
+				</div>
+			</div>
+
+			<div class="form-actions">
+				<button type="button" class="cancel-btn" aria-label="Отмена">
+					Отмена
+				</button>
+				<button type="button" class="send-btn" aria-label="Отправить">
+					Отправить
+				</button>
+			</div>
+
+			<div id="error-message" class="error-message"></div>
+		</div>
+
+		<div id="historyModal" class="modal-overlay">
+			<div class="modal-content">
+				<div class="modal-header">
+					<h3>🕒 История заявок</h3>
+					<button
+						type="button"
+						class="close-modal-btn"
+						id="closeHistoryBtn"
+					>
+						✕
+					</button>
+				</div>
+				<div class="modal-body" id="historyList">
+					<div class="empty-history">История пуста</div>
+				</div>
+				<div class="modal-footer">
+					<button
+						type="button"
+						class="clear-history-btn"
+						id="clearHistoryBtn"
+					>
+						Очистить историю
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<script src="https://telegram.org/js/telegram-web-app.js"></script>
+		<script src="ticket_app.js"></script>
+	</body>
+</html>

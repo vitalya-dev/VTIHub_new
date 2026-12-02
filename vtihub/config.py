@@ -11,7 +11,7 @@ from pathlib import Path
 # Корень проекта: .../VTIHub_new
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-DEFAULT_WEB_APP_URL = "https://vitalya-dev.github.io/VTIHub_new/ticket_app.html"
+DEFAULT_WEB_APP_URL = "https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.html"
 DEFAULT_HEARTBEAT_URL = "https://vtihub.vitalya-dev.workers.dev/heartbeat"
 DEFAULT_STATE_SECRET = "your_very_secret_and_unique_key_here"
 
