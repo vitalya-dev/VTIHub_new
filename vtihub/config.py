@@ -22,6 +22,7 @@ class Settings:
 
     token: str
     printer_name: str = ""
+    sumatra_path: str = ""
     channel_id: str = ""
     db_path: str = ""
     web_app_url: str = DEFAULT_WEB_APP_URL
@@ -80,6 +81,7 @@ def load_settings(argv: list[str] | None = None) -> Settings:
     settings = Settings(
         token=pick(args.token, "VTIHUB_TOKEN"),
         printer_name=pick(args.printer_name, "VTIHUB_PRINTER"),
+        sumatra_path=pick(None, "VTIHUB_SUMATRA_PATH"),
         channel_id=pick(args.channel_id, "VTIHUB_CHANNEL"),
         db_path=pick(args.db_path, "VTIHUB_DB"),
         web_app_url=_env("VTIHUB_WEB_APP_URL", DEFAULT_WEB_APP_URL),

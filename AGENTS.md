@@ -49,7 +49,8 @@ venv/bin/pip install -r requirements.txt   # Windows: venv\Scripts\pip.exe
 VTIHUB_TOKEN=123456789:AA...
 VTIHUB_DB=\\server\share\cases.db
 VTIHUB_CHANNEL=-1001234567890
-VTIHUB_PRINTER=HP LaserJet
+VTIHUB_PRINTER=\\server\printer
+VTIHUB_SUMATRA_PATH=C:\Program Files\SumatraPDF\SumatraPDF.exe
 ```
 
 Запуск:
@@ -73,6 +74,8 @@ python VTIHubBot.py --db ""         # без мониторинга БД (отл
 - **Логика не дублируется**: caption/клавиатура/отправка — в `tickets.py`, обработка пачки кейсов — в `watcher._process_batch`.
 - Runtime-папки `bot_data/` и `pdf_cache/` не коммитятся. `last_processed_id` двигается даже при неудачной отправке — это осознанно.
 - `vtihub/label.py` ищет шрифты в `vtihub/assets/` относительно своего файла, а не относительно cwd.
+- Этикетка всегда **одна страница**: описание автоматически уменьшается (9→6 pt), при переполнении обрезается с `…`.
+- Печать идёт через Windows-спулер: SumatraPDF (`-print-to`), fallback — PDFXCview. `returncode` проверяется, ошибка не маскируется под успех.
 
 ## Проверка перед коммитом
 
@@ -91,6 +94,7 @@ node --check web/ticket_app.js
   `curl -I https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.css` (должно быть 200).
   Если в Telegram виден старый UI — это кэш webview; помогает повторное открытие, либо `?v=N` в `VTIHUB_WEB_APP_URL`.
 - **Бот**: запускается вручную/службой на рабочей машине с Windows (нужен `PDFXCview` для печати). После `git pull` — перезапуск.
+- **Печать**: принтер TSC/Xprinter расшарен по Samba (`\\server\printer`). Нужен SumatraPDF, его путь берётся из `VTIHUB_SUMATRA_PATH` или стандартных папок; при отсутствии используется PDFXCview. В драйвере принтера один раз выставить бумагу 57×40 мм, масштаб 100% (Actual size) и зазор ролика (обычно 2 мм).
 - **Heartbeat** раз в 60 секунд пингует `VTIHUB_HEARTBEAT_URL`; статус-индикатор в Web App читает `WORKER_URL` (константа в `web/ticket_app.js` и URL воркера в `.env` должны указывать на один воркер).
 
 ## Коммиты

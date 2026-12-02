@@ -52,7 +52,7 @@ def cleanup_cache(cache_dir: Path, max_age_hours: int = CACHE_MAX_AGE_HOURS) -> 
 def build_dispatcher(settings: Settings) -> Dispatcher:
     dp = Dispatcher()
     register_handlers(dp, settings)
-    register_print_handler(dp, settings.printer_name, settings.cache_dir)
+    register_print_handler(dp, settings.printer_name, settings.cache_dir, settings.sumatra_path)
 
     background_tasks: list[asyncio.Task] = []
 
