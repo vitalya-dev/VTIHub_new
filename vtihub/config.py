@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +41,24 @@ def _env(name: str, default: str = "") -> str:
     return value if value else default
 
 
+def _load_dotenv(path: Path = BASE_DIR / ".env") -> None:
+    """Load KEY=VALUE pairs from .env without overriding real environment variables."""
+    if not path.exists():
+        return
+    try:
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key:
+                os.environ.setdefault(key, value)
+    except Exception as e:
+        logging.getLogger(__name__).warning("Не удалось прочитать %s: %s", path, e)
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="VTI Hub Ticket Bot on Aiogram 3")
     parser.add_argument("--token", default="", help="Telegram Bot Token (or VTIHUB_TOKEN)")
@@ -51,6 +70,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def load_settings(argv: list[str] | None = None) -> Settings:
     """Build settings with precedence: CLI > environment > defaults."""
+    _load_dotenv()
     args = parse_args(argv)
 
     settings = Settings(
