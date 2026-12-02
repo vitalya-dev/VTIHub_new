@@ -77,7 +77,7 @@ def register_handlers(dp, settings: Settings) -> None:
             )
 
             logger.info("Generating PDF for %s...", operator_name)
-            pdf_path = label.create_multipage_label(
+            pdf_path = label.create_label(
                 filename=unique_filename,
                 operator_name=operator_name,
                 phone=formatted_phone,

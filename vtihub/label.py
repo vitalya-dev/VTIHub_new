@@ -53,6 +53,9 @@ QR_SIZE = 13 * mm
 QR_LEFT = 1.5 * mm
 QR_BOTTOM = HEADER_BOTTOM + (HEADER_HEIGHT - QR_SIZE) / 2
 HEADER_TEXT_X = 15 * mm
+FRAME_PADDING_X = 2 * mm
+FRAME_PADDING_Y = 1 * mm
+INFO_FONT_SIZES = (9, 8, 7, 6)
 
 
 def _ensure_fonts() -> bool:
@@ -116,14 +119,54 @@ def _draw_header(canvas, doc, phone: str) -> None:
     canvas.restoreState()
 
 
-def create_multipage_label(
+def _paragraph_height(paragraph: Paragraph, width: float) -> float:
+    _, height = paragraph.wrap(width, 1_000_000)
+    return height
+
+
+def _fit_description(description: str, avail_width: float, max_height: float) -> Paragraph:
+    """Pick the largest info font size that fits, otherwise truncate at the smallest."""
+    for size in INFO_FONT_SIZES:
+        style = ParagraphStyle(
+            f"InfoStyle{size}",
+            parent=STYLE_INFO,
+            fontSize=size,
+            leading=size + 0.5,
+        )
+        paragraph = Paragraph(f"<b>Описание:</b> {_escape(description)}", style)
+        if _paragraph_height(paragraph, avail_width) <= max_height:
+            return paragraph
+
+    size = INFO_FONT_SIZES[-1]
+    style = ParagraphStyle(
+        f"InfoStyle{size}", parent=STYLE_INFO, fontSize=size, leading=size + 0.5
+    )
+    text = str(description)
+    best = ""
+    low, high = 0, len(text)
+    while low <= high:
+        middle = (low + high) // 2
+        candidate = text[:middle].rstrip()
+        if middle < len(text):
+            candidate += "…"
+        paragraph = Paragraph(f"<b>Описание:</b> {_escape(candidate)}", style)
+        if _paragraph_height(paragraph, avail_width) <= max_height:
+            best = candidate
+            low = middle + 1
+        else:
+            high = middle - 1
+
+    return Paragraph(f"<b>Описание:</b> {_escape(best)}", style)
+
+
+def create_label(
     filename: str = "label_output.pdf",
     operator_name: str = "Unknown",
     phone: str = "N/A",
     time_str: str = "N/A",
     description: str = "No description",
 ) -> str | None:
-    """Generate a PDF label and return its path, or ``None`` on failure."""
+    """Generate a single-page PDF label and return its path, or ``None`` on failure."""
     if not _ensure_fonts():
         return None
 
@@ -137,10 +180,10 @@ def create_multipage_label(
         0,
         width,
         HEADER_BOTTOM,
-        leftPadding=2 * mm,
-        bottomPadding=1 * mm,
-        rightPadding=2 * mm,
-        topPadding=1 * mm,
+        leftPadding=FRAME_PADDING_X,
+        bottomPadding=FRAME_PADDING_Y,
+        rightPadding=FRAME_PADDING_X,
+        topPadding=FRAME_PADDING_Y,
         showBoundary=0,
     )
 
@@ -151,16 +194,33 @@ def create_multipage_label(
     )
     doc.addPageTemplates([template])
 
+    avail_width = width - 2 * FRAME_PADDING_X
+    avail_height = HEADER_BOTTOM - 2 * FRAME_PADDING_Y
+
+    phone_paragraph = Paragraph(f"<b>{_escape(phone)}</b>", STYLE_PHONE)
+    operator_paragraph = Paragraph(f"<b>Принял(а):</b> {_escape(operator_name)}", STYLE_INFO)
+    time_paragraph = Paragraph(f"<b>Время:</b> {_escape(time_str)}", STYLE_INFO)
+
+    fixed_height = (
+        _paragraph_height(phone_paragraph, avail_width)
+        + STYLE_PHONE.spaceAfter
+        + _paragraph_height(operator_paragraph, avail_width)
+        + _paragraph_height(time_paragraph, avail_width)
+    )
+    description_paragraph = _fit_description(
+        description, avail_width, max(0, avail_height - fixed_height)
+    )
+
     story: list[Flowable] = [
-        Paragraph(f"<b>{_escape(phone)}</b>", STYLE_PHONE),
-        Paragraph(f"<b>Принял(а):</b> {_escape(operator_name)}", STYLE_INFO),
-        Paragraph(f"<b>Время:</b> {_escape(time_str)}", STYLE_INFO),
-        Paragraph(f"<b>Описание:</b> {_escape(description)}", STYLE_INFO),
+        phone_paragraph,
+        operator_paragraph,
+        time_paragraph,
+        description_paragraph,
     ]
 
     try:
         doc.build(story)
-        logger.info("Успех! Многостраничная этикетка сохранена как %s", filename)
+        logger.info("Успех! Этикетка сохранена как %s", filename)
         return filename
     except Exception as e:
         logger.error("Ошибка при создании PDF: %s", e)
@@ -180,7 +240,7 @@ if __name__ == "__main__":
         "Также нужно почистить систему охлаждения и заменить термопасту."
     )
 
-    result_file = create_multipage_label(
+    result_file = create_label(
         filename="test_label.pdf",
         operator_name="Иван Иванов",
         phone="+7 (999) 123-45-67",

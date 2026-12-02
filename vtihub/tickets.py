@@ -139,7 +139,7 @@ async def process_and_send_db_case(
     )
 
     logger.info("Генерация PDF для заявки из БД (ID: %s)...", case_id)
-    pdf_path = label.create_multipage_label(
+    pdf_path = label.create_label(
         filename=unique_filename,
         operator_name=operator_name,
         phone=formatted_phone,
