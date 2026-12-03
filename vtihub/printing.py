@@ -16,7 +16,8 @@ logger = logging.getLogger(__name__)
 
 PRINT_TIMEOUT = 30.0
 MAX_COPIES = 10
-_PRINT_LOCK = asyncio.Lock()
+# Общий лок на все отправки: бот и оффлайн-сервер не должны печатать одновременно.
+PRINT_LOCK = asyncio.Lock()
 
 SUMATRA_CANDIDATES = (
     r"C:\Program Files\SumatraPDF\SumatraPDF.exe",
@@ -94,7 +95,7 @@ async def _print_with_pdfxview(printer: str, pdf_path: str, copies: int) -> None
         await _run_command(["PDFXCview", "/printto:pages=1", printer, pdf_path])
 
 
-async def _print_pdf(pdf_path: str, copies: int, printer: str, sumatra_path: str = "") -> None:
+async def print_pdf(pdf_path: str, copies: int, printer: str, sumatra_path: str = "") -> None:
     sumatra = _find_sumatra(sumatra_path)
     if sumatra:
         logger.info("Печать через SumatraPDF: %s x%s", pdf_path, copies)
@@ -166,8 +167,8 @@ def register_print_handler(dp, printer_name: str, cache_dir: Path, sumatra_path:
                 await bot.download(document, destination=cached_pdf_path)
                 logger.info("Файл %s загружен в кеш.", file_name)
 
-            async with _PRINT_LOCK:
-                await _print_pdf(cached_pdf_path, copies, printer_name, sumatra_path)
+            async with PRINT_LOCK:
+                await print_pdf(cached_pdf_path, copies, printer_name, sumatra_path)
             success = True
         except PrintError as e:
             logger.error("Ошибка печати %s: %s", file_name, e)
