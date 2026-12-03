@@ -12,6 +12,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
+from . import offline_server
 from .config import Settings, load_settings
 from .handlers import register_handlers
 from .heartbeat import heartbeat_loop
@@ -124,6 +125,11 @@ async def main(argv: list[str] | None = None) -> None:
     settings = load_settings(argv)
     settings.ensure_dirs()
     await asyncio.to_thread(cleanup_cache, settings.cache_dir)
+
+    if settings.offline:
+        logger.info("--- ЗАПУСК ОФФЛАЙН-ПЕЧАТИ ---")
+        await offline_server.serve(settings)
+        return
 
     logger.info("--- ЗАПУСК СИСТЕМЫ ---")
     logger.info("Ожидание 5 секунд для первичной инициализации...")
