@@ -39,6 +39,16 @@ vtihub/
   assets/
     consola.ttf         шрифт этикетки
     consolab.ttf        жирный шрифт этикетки
+labeler/                нативная утилита печати (C, Win32 + GDI), отдельный exe
+  main.c                WinMain, разбор аргументов, поток печати
+  ui.c                  окно и контролы
+  label.c               геометрия и отрисовка этикетки (общая для печати и превью)
+  printer.c             DEVMODE 57x40 мм, список принтеров, StartDoc/EndDoc
+  preview.c             рендер этикетки в BMP без принтера
+  config.c              labeler.ini рядом с exe
+  phone.c               валидация и форматирование телефона
+  qrcodegen.c           QR-код (Project Nayuki, MIT)
+  build.sh              кросс-сборка mingw-w64
 ```
 
 ## Запуск
@@ -86,6 +96,31 @@ python VTIHubBot.py --offline --offline-port 9000
 - На этикетке оператор — фиксированный `WEB`.
 - Параметры сервера: `VTIHUB_OFFLINE_HOST` (по умолчанию `127.0.0.1`), `VTIHUB_OFFLINE_PORT` (по умолчанию `8765`), `VTIHUB_OFFLINE=1` — включить режим без флага.
 - Сервер слушает только localhost, наружу не выставляется. Временные PDF удаляются после печати.
+
+### Печать этикеток на C (labeler)
+
+Отдельный инструмент для рабочего ПК, к которому подключён принтер: один
+`labeler.exe` без Python, браузера и SumatraPDF. Python-режим `--offline` при
+этом не трогается.
+
+```bash
+./labeler/build.sh                       # кросс-сборка mingw-w64 → labeler/labeler.exe
+labeler.exe                              # окно
+labeler.exe --print-test                 # тестовая этикетка на принтер по умолчанию
+labeler.exe --list-printers              # локальные принтеры, отметить принтер по умолчанию
+labeler.exe --preview out.bmp            # рендер этикетки в BMP без принтера
+```
+
+- Печать идёт напрямую через GDI: `DEVMODE` с `DMPAPER_USER` 57×40 мм, `StartDoc` →
+  `StartPage` → `label_draw` → `EndPage` → `EndDoc`. Ни PDF, ни внешних программ.
+- Принтер выбирается в окне из локальных и запоминается в `labeler.ini` рядом с exe.
+  Если файла нет — берётся принтер по умолчанию.
+- Геометрия и кегли перенесены из `vtihub/label.py`; расхождения сверены по координатам
+  текста в `test_label.pdf` (`pdftotext -bbox`). При правке вёрстки менять оба места.
+- Шрифты Terminus TTF встроены в exe ресурсами (`RCDATA` 1 и 2) и грузятся
+  `AddFontMemResourceEx`; при неудаче — fallback на Consolas.
+- `--preview` — единственный способ проверить вёрстку без принтера; на Linux
+  запускается через Wine: `WINEPREFIX=... wine labeler.exe --preview out.bmp`.
 
 ## Настройка рабочей машины (Windows)
 
@@ -205,6 +240,8 @@ venv/bin/python -c "from vtihub.app import build_dispatcher; from vtihub.config 
 venv/bin/python -m vtihub.label   # создаст test_label.pdf (артефакт, игнорируется git)
 node --check web/ticket_app.js
 node --check web/offline.js
+./labeler/build.sh
+./labeler/build.sh >/dev/null && echo "labeler собран"
 ```
 
 Автотестов пока нет. Для изменений в БД/watcher можно поднять временную SQLite (см. историю коммитов) и прогнать `monitor_database` с фейковым ботом.
@@ -216,6 +253,7 @@ node --check web/offline.js
   Если в Telegram виден старый UI — это кэш webview; помогает повторное открытие, либо `?v=N` в `VTIHUB_WEB_APP_URL`.
 - **Бот**: запускается вручную/службой на рабочей машине с Windows (для печати нужен SumatraPDF, fallback — PDFXCview). После `git pull` — перезапуск.
 - **Печать**: принтер TSC/Xprinter расшарен по Samba (`\\server\printer`). Нужен SumatraPDF, его путь берётся из `VTIHUB_SUMATRA_PATH` или стандартных папок; при отсутствии используется PDFXCview. В драйвере принтера один раз выставить бумагу 57×40 мм, масштаб 100% (Actual size) и зазор ролика (обычно 2 мм).
+- **labeler.exe**: собирается `./labeler/build.sh`, на рабочий ПК копируется один файл. Печатает на локальный принтер напрямую через GDI, Python и SumatraPDF не нужны. Настройки — `labeler.ini` рядом с exe.
 - **Heartbeat** раз в 60 секунд пингует `VTIHUB_HEARTBEAT_URL`; статус-индикатор в Web App читает `WORKER_URL` (константа в `web/ticket_app.js` и URL воркера в `.env` должны указывать на один воркер).
 
 ## Типовые проблемы
@@ -230,6 +268,9 @@ node --check web/offline.js
 - **Тестовый запуск «съел» заявки** — мониторинг двигает `last_id` даже без канала. Для отладки задавать отдельные `VTIHUB_STATE_DIR` и `VTIHUB_CACHE_DIR`.
 - **«Файл памяти поврежден»** — не совпал hash в `last_processed_id_*.json`. Удалить файл (бот начнёт с текущего максимума) или синхронизировать `VTIHUB_STATE_SECRET`.
 - **Статус бота «не в сети» в Web App** — не доходит heartbeat до воркера или `WORKER_URL` в `web/ticket_app.js` не совпадает с реальным воркером.
+- **labeler: «драйвер отклонил бумагу 57x40 мм»** — в драйвере принтера нет такой формы; создать её в свойствах печати или использовать режим, где драйвер принимает `DMPAPER_USER`.
+- **labeler: «принтер не принял задание»** — принтер выключен, офлайн или выбран не тот; проверить `--list-printers` и тестовую страницу Windows.
+- **labeler: пустой список принтеров** — нет локальных принтеров (утилита показывает только `PRINTER_ENUM_LOCAL`), сетевые шары не подхватываются.
 
 ## Коммиты
 
