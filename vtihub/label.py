@@ -27,14 +27,8 @@ logger = logging.getLogger(__name__)
 BASE_DIR = Path(__file__).resolve().parent
 FONT_REGULAR_PATH = str(BASE_DIR / "assets" / "consola.ttf")
 FONT_BOLD_PATH = str(BASE_DIR / "assets" / "consolab.ttf")
-
-FONT_REGULAR_TERMINUS_PATH = str(BASE_DIR / "assets" / "terminus.ttf")
-FONT_BOLD_TERMINUS_PATH = str(BASE_DIR / "assets" / "terminus.ttf")
-
-# По умолчанию теперь используем Terminus — он лучше всего отображается
-# на термопринтерах (пиксельная ситока, нет «мыла»).
-FONT_NAME = "Terminus"
-FONT_BOLD_NAME = "Terminus-Bold"
+FONT_NAME = "Consolas"
+FONT_BOLD_NAME = "Consolas-Bold"
 
 _fonts_registered = False
 
@@ -70,13 +64,13 @@ def _ensure_fonts() -> bool:
     if _fonts_registered:
         return True
     try:
-        pdfmetrics.registerFont(TTFont(FONT_NAME, FONT_REGULAR_TERMINUS_PATH))
-        pdfmetrics.registerFont(TTFont(FONT_BOLD_NAME, FONT_BOLD_TERMINUS_PATH))
+        pdfmetrics.registerFont(TTFont(FONT_NAME, FONT_REGULAR_PATH))
+        pdfmetrics.registerFont(TTFont(FONT_BOLD_NAME, FONT_BOLD_PATH))
         pdfmetrics.registerFontFamily(FONT_NAME, normal=FONT_NAME, bold=FONT_BOLD_NAME)
         _fonts_registered = True
         return True
     except Exception as e:
-        logger.error("ОШИБКА: Файлы шрифтов Terminus не найдены! Детали: %s", e)
+        logger.error("ОШИБКА: Файлы шрифтов 'consola.ttf' или 'consolab.ttf' не найдены! Детали: %s", e)
         return False
 
 
