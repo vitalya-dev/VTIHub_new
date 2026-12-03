@@ -5,18 +5,53 @@
 #include "printer.h"
 #include "util.h"
 
+/* Все размеры ниже — в пикселях при 96 DPI; ui_scale() переводит их в
+ * реальные пиксели монитора. */
 #define CLIENT_W 460
+#define CLIENT_H 550
 #define MARGIN 16
 #define FIELD_W (CLIENT_W - 2 * MARGIN)
-#define ROW_H 26
-#define LABEL_H 18
-#define BUTTON_H 52
-#define ACC_BUTTON_H 26
+#define ROW_H 30
+#define LABEL_H 20
+#define BUTTON_H 56
+#define ACC_BUTTON_H 30
+#define STATUS_H 26
 
 #define MAX_PRINTERS 64
 #define PRINTER_NAME_MAX 256
 
 static const wchar_t *ACC_NAMES[4] = {L"БП", L"Сумка", L"Кабель", L"Мышь"};
+
+static int g_ui_dpi = 0;
+
+static void ensure_dpi(void) {
+    HDC screen;
+
+    if (g_ui_dpi > 0) {
+        return;
+    }
+    screen = GetDC(NULL);
+    g_ui_dpi = screen != NULL ? GetDeviceCaps(screen, LOGPIXELSY) : 96;
+    if (screen != NULL) {
+        ReleaseDC(NULL, screen);
+    }
+    if (g_ui_dpi <= 0) {
+        g_ui_dpi = 96;
+    }
+}
+
+int ui_scale(int value) {
+    ensure_dpi();
+    return MulDiv(value, g_ui_dpi, 96);
+}
+
+int ui_client_width(void) {
+    return ui_scale(CLIENT_W);
+}
+
+int ui_client_height(void) {
+    return ui_scale(CLIENT_H);
+}
 
 static HWND create_label(HWND parent, const wchar_t *text, int id) {
     return CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE | SS_LEFT, 0, 0, 0, 0,
@@ -34,12 +69,12 @@ static HWND create_button(HWND parent, const wchar_t *text, int id) {
                            0, 0, 0, 0, parent, (HMENU)(INT_PTR)id, g_app.inst, NULL);
 }
 
-static HFONT make_ui_font(int bold) {
+static HFONT make_ui_font(int points, int weight) {
     LOGFONTW lf;
 
     ZeroMemory(&lf, sizeof(lf));
-    lf.lfHeight = -12;
-    lf.lfWeight = bold ? FW_SEMIBOLD : FW_NORMAL;
+    lf.lfHeight = -MulDiv(points, g_ui_dpi, 72);
+    lf.lfWeight = weight;
     lf.lfCharSet = DEFAULT_CHARSET;
     lf.lfQuality = CLEARTYPE_QUALITY;
     wstr_copy(lf.lfFaceName, LF_FACESIZE, L"Segoe UI");
@@ -53,15 +88,24 @@ static void apply_ui_font(HWND control) {
 void ui_init(HWND hwnd) {
     int y;
     int i;
+    int margin;
+    int field_w;
 
     g_app.hwnd = hwnd;
-    g_app.font_ui = make_ui_font(0);
-    g_app.font_ui_bold = make_ui_font(1);
+    ensure_dpi();
+    g_app.dpi = g_ui_dpi;
+
+    g_app.font_ui = make_ui_font(12, FW_NORMAL);
+    g_app.font_ui_bold = make_ui_font(12, FW_SEMIBOLD);
+    g_app.font_ui_big = make_ui_font(14, FW_SEMIBOLD);
+
+    margin = ui_scale(MARGIN);
+    field_w = ui_scale(FIELD_W);
 
     g_app.h_printer = CreateWindowExW(WS_EX_CLIENTEDGE, L"COMBOBOX", L"",
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL |
                                           CBS_DROPDOWNLIST,
-                                      0, 0, 0, 200, hwnd, (HMENU)(INT_PTR)IDC_PRINTER, g_app.inst,
+                                      0, 0, 0, 240, hwnd, (HMENU)(INT_PTR)IDC_PRINTER, g_app.inst,
                                       NULL);
     g_app.h_phone = create_edit(hwnd, IDC_PHONE, 0);
     g_app.h_model = create_edit(hwnd, IDC_MODEL, 0);
@@ -91,62 +135,65 @@ void ui_init(HWND hwnd) {
     SendMessageW(g_app.h_acc, EM_SETLIMITTEXT, 128, 0);
 
     /* Раскладка сверху вниз. */
-    y = 12;
-    MoveWindow(create_label(hwnd, L"Принтер", IDC_LABEL_BASE + 0), MARGIN, y, FIELD_W, LABEL_H,
-               TRUE);
-    y += 20;
-    MoveWindow(g_app.h_printer, MARGIN, y, FIELD_W, 220, TRUE);
-    y += 34;
-    MoveWindow(create_label(hwnd, L"Телефон клиента", IDC_LABEL_BASE + 1), MARGIN, y, FIELD_W,
-               LABEL_H, TRUE);
-    y += 20;
-    MoveWindow(g_app.h_phone, MARGIN, y, FIELD_W, ROW_H, TRUE);
-    y += 34;
-    MoveWindow(create_label(hwnd, L"Модель техники", IDC_LABEL_BASE + 2), MARGIN, y, FIELD_W,
-               LABEL_H, TRUE);
-    y += 20;
-    MoveWindow(g_app.h_model, MARGIN, y, FIELD_W, ROW_H, TRUE);
-    y += 34;
-    MoveWindow(create_label(hwnd, L"Характер неисправности", IDC_LABEL_BASE + 3), MARGIN, y,
-               FIELD_W, LABEL_H, TRUE);
-    y += 20;
-    MoveWindow(g_app.h_issue, MARGIN, y, FIELD_W, 82, TRUE);
-    y += 92;
-    MoveWindow(create_label(hwnd, L"Комплектация", IDC_LABEL_BASE + 4), MARGIN, y, FIELD_W,
-               LABEL_H, TRUE);
-    y += 20;
-    MoveWindow(g_app.h_acc, MARGIN, y, FIELD_W, ROW_H, TRUE);
-    y += 34;
+    y = ui_scale(14);
+    MoveWindow(create_label(hwnd, L"Принтер", IDC_LABEL_BASE + 0), margin, y, field_w,
+               ui_scale(LABEL_H), TRUE);
+    y += ui_scale(LABEL_H + 6);
+    MoveWindow(g_app.h_printer, margin, y, field_w, ui_scale(240), TRUE);
+    y += ui_scale(ROW_H + 8);
+    MoveWindow(create_label(hwnd, L"Телефон клиента", IDC_LABEL_BASE + 1), margin, y, field_w,
+               ui_scale(LABEL_H), TRUE);
+    y += ui_scale(LABEL_H + 6);
+    MoveWindow(g_app.h_phone, margin, y, field_w, ui_scale(ROW_H), TRUE);
+    y += ui_scale(ROW_H + 8);
+    MoveWindow(create_label(hwnd, L"Модель техники", IDC_LABEL_BASE + 2), margin, y, field_w,
+               ui_scale(LABEL_H), TRUE);
+    y += ui_scale(LABEL_H + 6);
+    MoveWindow(g_app.h_model, margin, y, field_w, ui_scale(ROW_H), TRUE);
+    y += ui_scale(ROW_H + 8);
+    MoveWindow(create_label(hwnd, L"Характер неисправности", IDC_LABEL_BASE + 3), margin, y,
+               field_w, ui_scale(LABEL_H), TRUE);
+    y += ui_scale(LABEL_H + 6);
+    MoveWindow(g_app.h_issue, margin, y, field_w, ui_scale(84), TRUE);
+    y += ui_scale(84 + 16);
+    MoveWindow(create_label(hwnd, L"Комплектация", IDC_LABEL_BASE + 4), margin, y, field_w,
+               ui_scale(LABEL_H), TRUE);
+    y += ui_scale(LABEL_H + 6);
+    MoveWindow(g_app.h_acc, margin, y, field_w, ui_scale(ROW_H), TRUE);
+    y += ui_scale(ROW_H + 8);
 
     {
-        int gap = 6;
-        int width = (FIELD_W - gap * 3) / 4;
+        int gap = ui_scale(6);
+        int width = (field_w - gap * 3) / 4;
 
         for (i = 0; i < 4; i++) {
-            MoveWindow(g_app.h_acc_btn[i], MARGIN + i * (width + gap), y, width, ACC_BUTTON_H,
-                       TRUE);
+            MoveWindow(g_app.h_acc_btn[i], margin + i * (width + gap), y, width,
+                       ui_scale(ACC_BUTTON_H), TRUE);
         }
-        y += ACC_BUTTON_H + 14;
+        y += ui_scale(ACC_BUTTON_H + 12);
     }
 
     {
-        int gap = 10;
-        int width = (FIELD_W - gap * 2) / 3;
+        int gap = ui_scale(10);
+        int width = (field_w - gap * 2) / 3;
 
         for (i = 0; i < 3; i++) {
-            MoveWindow(g_app.h_print_btn[i], MARGIN + i * (width + gap), y, width, BUTTON_H, TRUE);
-            SendMessageW(g_app.h_print_btn[i], WM_SETFONT, (WPARAM)g_app.font_ui_bold, TRUE);
+            MoveWindow(g_app.h_print_btn[i], margin + i * (width + gap), y, width,
+                       ui_scale(BUTTON_H), TRUE);
         }
-        y += BUTTON_H + 14;
+        y += ui_scale(BUTTON_H + 12);
     }
 
-    MoveWindow(g_app.h_status, MARGIN, y, FIELD_W, 24, TRUE);
+    MoveWindow(g_app.h_status, margin, y, field_w, ui_scale(STATUS_H), TRUE);
 
     for (HWND control = GetWindow(hwnd, GW_CHILD); control != NULL;
          control = GetWindow(control, GW_HWNDNEXT)) {
         apply_ui_font(control);
     }
     SendMessageW(g_app.h_printer, WM_SETFONT, (WPARAM)g_app.font_ui, TRUE);
+    for (i = 0; i < 3; i++) {
+        SendMessageW(g_app.h_print_btn[i], WM_SETFONT, (WPARAM)g_app.font_ui_big, TRUE);
+    }
 
     SetFocus(g_app.h_phone);
 }

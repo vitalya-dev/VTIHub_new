@@ -37,6 +37,8 @@ typedef struct {
     HWND h_print_btn[3];
     HFONT font_ui;
     HFONT font_ui_bold;
+    HFONT font_ui_big;
+    int dpi;
     Config cfg;
     wchar_t cfg_path[MAX_PATH];
     BOOL busy;
@@ -46,6 +48,9 @@ typedef struct {
 extern App g_app;
 
 void ui_init(HWND hwnd);
+int ui_scale(int value);
+int ui_client_width(void);
+int ui_client_height(void);
 void ui_fill_printers(void);
 void ui_apply_saved_printer(void);
 void ui_set_status(const wchar_t *text, int kind);

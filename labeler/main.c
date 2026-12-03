@@ -15,8 +15,6 @@
 
 #define WINDOW_CLASS L"VTIHubLabeler"
 #define WINDOW_TITLE L"Печать этикеток — VTIHub"
-#define CLIENT_W 460
-#define CLIENT_H 470
 #define MAX_PRINTERS 64
 #define PRINTER_NAME_MAX 256
 
@@ -446,8 +444,8 @@ static int run_gui(HINSTANCE inst, int show) {
 
     rect.left = 0;
     rect.top = 0;
-    rect.right = CLIENT_W;
-    rect.bottom = CLIENT_H;
+    rect.right = ui_client_width();
+    rect.bottom = ui_client_height();
     AdjustWindowRectEx(&rect, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE, 0);
 
     hwnd = CreateWindowExW(0, WINDOW_CLASS, WINDOW_TITLE,
