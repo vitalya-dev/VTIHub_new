@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+		/>
+		<title>Печать этикеток — оффлайн</title>
+		<link rel="stylesheet" href="offline.css" />
+	</head>
+	<body>
+		<div class="ticket-container">
+			<div class="header-wrap">
+				<div class="header">🖨️ Печать этикеток</div>
+				<div class="mode-badge" title="Работает без интернета и Telegram">
+					оффлайн
+				</div>
+			</div>
+
+			<div class="input-group">
+				<label for="phone">📞 Телефон Клиента</label>
+				<input
+					type="tel"
+					id="phone"
+					inputmode="tel"
+					placeholder="8XXXXXXXXXX или +7XXXXXXXXXX"
+					enterkeyhint="next"
+					aria-label="Телефон клиента"
+					autocomplete="off"
+				/>
+			</div>
+
+			<div class="input-group">
+				<label for="description">📝 Описание</label>
+				<textarea
+					id="description"
+					placeholder="Например: Lenovo IdeaPad 5. Не заряжается, разбит экран"
+					inputmode="text"
+					enterkeyhint="done"
+					autocapitalize="sentences"
+					spellcheck="true"
+					aria-label="Описание техники и неисправности"
+				></textarea>
+			</div>
+
+			<div class="print-actions">
+				<button
+					type="button"
+					class="print-btn"
+					data-copies="1"
+					aria-label="Печать одной копии"
+				>
+					🖨️ x1
+				</button>
+				<button
+					type="button"
+					class="print-btn"
+					data-copies="2"
+					aria-label="Печать двух копий"
+				>
+					🖨️ x2
+				</button>
+				<button
+					type="button"
+					class="print-btn"
+					data-copies="3"
+					aria-label="Печать трёх копий"
+				>
+					🖨️ x3
+				</button>
+			</div>
+
+			<div id="status" class="status" role="status" aria-live="polite"></div>
+		</div>
+
+		<script src="offline.js"></script>
+	</body>
+</html>
