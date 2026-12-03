@@ -75,7 +75,15 @@ async def _print_with_sumatra(sumatra: str, printer: str, pdf_path: str, copies:
             printer,
             "-silent",
             "-print-settings",
-            f"{copies}x",
+            # disable-auto-rotation: Sumatra по умолчанию крутит широкую страницу
+            # на 90°, из-за чего этикетка 57×40 печатается «книжно».
+            # noscale: печать 1:1 без перемасштабирования — иначе драйвер
+            # подгоняет страницу под область печати и шрифты «мылятся».
+            # dpi=203: разрешение термопринтера (точка печати), это убирает
+            # сглаживание при выводе вектора в растр.
+            # paper=57mm x 40mm: фиксируем точный размер страницы этикетки.
+            # monochrome: принтер термослужит только чёрный.
+            f"{copies}x,noscale,disable-auto-rotation,dpi=203,paper=57mm x 40mm,monochrome",
             pdf_path,
         ]
     )
