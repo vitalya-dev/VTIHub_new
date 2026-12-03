@@ -32,16 +32,73 @@
 			</div>
 
 			<div class="input-group">
-				<label for="description">📝 Описание</label>
+				<label for="deviceModel">⚙️ Модель Техники</label>
+				<input
+					type="text"
+					id="deviceModel"
+					placeholder="Например: Lenovo IdeaPad 5"
+					inputmode="text"
+					enterkeyhint="next"
+					autocapitalize="sentences"
+					aria-label="Модель техники"
+				/>
+			</div>
+
+			<div class="input-group">
+				<label for="issueDescription">🛠️ Характер Неисправности</label>
 				<textarea
-					id="description"
-					placeholder="Например: Lenovo IdeaPad 5. Не заряжается, разбит экран"
+					id="issueDescription"
+					placeholder="Например: Не заряжается, разбит экран"
+					inputmode="text"
+					enterkeyhint="next"
+					autocapitalize="sentences"
+					spellcheck="true"
+					data-gramm="false"
+					aria-label="Характер неисправности"
+				></textarea>
+			</div>
+
+			<div class="input-group">
+				<label for="accessories">🔌 Комплектация</label>
+				<input
+					type="text"
+					id="accessories"
+					placeholder="Без комплектации"
 					inputmode="text"
 					enterkeyhint="done"
 					autocapitalize="sentences"
-					spellcheck="true"
-					aria-label="Описание техники и неисправности"
-				></textarea>
+					aria-label="Комплектация"
+				/>
+				<div class="accessory-buttons">
+					<button
+						type="button"
+						class="accessory-btn"
+						data-accessory="БП"
+					>
+						+БП
+					</button>
+					<button
+						type="button"
+						class="accessory-btn"
+						data-accessory="Сумка"
+					>
+						+Сумка
+					</button>
+					<button
+						type="button"
+						class="accessory-btn"
+						data-accessory="Кабель"
+					>
+						+Кабель
+					</button>
+					<button
+						type="button"
+						class="accessory-btn"
+						data-accessory="Мышь"
+					>
+						+Мышь
+					</button>
+				</div>
 			</div>
 
 			<div class="print-actions">

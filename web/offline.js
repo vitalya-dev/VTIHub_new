@@ -1,7 +1,12 @@
 const phoneInput = document.getElementById("phone");
-const descriptionInput = document.getElementById("description");
+const deviceModelInput = document.getElementById("deviceModel");
+const issueDescriptionInput = document.getElementById("issueDescription");
+const accessoriesInput = document.getElementById("accessories");
 const statusBox = document.getElementById("status");
 const printButtons = Array.from(document.querySelectorAll(".print-btn"));
+const accessoryButtons = Array.from(
+	document.querySelectorAll(".accessory-btn"),
+);
 
 function setStatus(text, state) {
 	statusBox.textContent = text;
@@ -14,26 +19,68 @@ function setBusy(busy) {
 	});
 }
 
-function normalizePhone(phone) {
-	return phone.replace(/[^\d+]/g, "");
-}
-
-function validate(phone) {
-	const digits = phone.replace(/\D/g, "");
-	if (digits.length < 10) {
-		return "Введите номер телефона (10–11 цифр).";
+function validatePhone(phone) {
+	const trimmedPhone = phone.trim();
+	if (trimmedPhone === "") {
+		return "Пожалуйста, введите номер телефона.";
+	}
+	if (!/^(8\d{10}|\+7\d{10})$/.test(trimmedPhone)) {
+		return "Неверный формат. Номер должен быть вида 8XXXXXXXXXX или +7XXXXXXXXXX (без пробелов и дефисов).";
 	}
 	return "";
 }
 
-async function printTicket(copies) {
-	const phone = normalizePhone(phoneInput.value.trim());
-	const description = descriptionInput.value.trim();
+function addAccessory(event) {
+	const accessoryText = event.target.dataset.accessory;
+	if (!accessoryText) return;
 
-	const phoneError = validate(phone);
+	const currentValue = accessoriesInput.value.trim();
+	if (currentValue === "") {
+		accessoriesInput.value = accessoryText;
+	} else {
+		const accessories = currentValue
+			.split(",")
+			.map((item) => item.trim().toLowerCase());
+		if (!accessories.includes(accessoryText.toLowerCase())) {
+			accessoriesInput.value += ", " + accessoryText;
+		}
+	}
+	accessoriesInput.focus();
+}
+
+function buildDescription() {
+	const deviceModel = deviceModelInput.value.trim();
+	const issueDescription = issueDescriptionInput.value.trim();
+	const accessories = accessoriesInput.value.trim();
+
+	let description = `${deviceModel}. ${issueDescription}`;
+	description += accessories
+		? `. ${accessories}`
+		: ". Без комплектации";
+	return description;
+}
+
+async function printTicket(copies) {
+	const phone = phoneInput.value;
+	const deviceModel = deviceModelInput.value.trim();
+	const issueDescription = issueDescriptionInput.value.trim();
+
+	const phoneError = validatePhone(phone);
 	if (phoneError) {
 		setStatus(phoneError, "error");
 		phoneInput.focus();
+		return;
+	}
+
+	if (deviceModel === "") {
+		setStatus("Пожалуйста, введите модель техники.", "error");
+		deviceModelInput.focus();
+		return;
+	}
+
+	if (issueDescription === "") {
+		setStatus("Пожалуйста, опишите характер неисправности.", "error");
+		issueDescriptionInput.focus();
 		return;
 	}
 
@@ -44,7 +91,11 @@ async function printTicket(copies) {
 		const response = await fetch("/api/print", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ phone, description, copies }),
+			body: JSON.stringify({
+				phone,
+				description: buildDescription(),
+				copies,
+			}),
 		});
 
 		let data = null;
@@ -73,4 +124,8 @@ printButtons.forEach((button) => {
 		const copies = Number(button.dataset.copies) || 1;
 		printTicket(copies);
 	});
+});
+
+accessoryButtons.forEach((button) => {
+	button.addEventListener("click", addAccessory);
 });
