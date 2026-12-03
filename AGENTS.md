@@ -10,6 +10,7 @@ Telegram-бот приёмки техники (`@VTIHubBot`) + мини-прил
 - Отдельная фоновая задача следит за внешней SQLite-базой заявок и публикует новые кейсы в канал.
 - Кнопки `🖨️ x1/x2/x3` печатают этикетку локально через `PDFXCview` (Windows).
 - Фронтенд (`web/ticket_app.html/css/js`) раздаётся через GitHub Pages: <https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.html>.
+- Оффлайн-режим (`web/offline.html/css/js` + `vtihub/offline_server.py`): локальная страница в браузере для печати этикеток без интернета и Telegram.
 
 ## Структура
 
@@ -19,6 +20,9 @@ web/
   ticket_app.html       разметка Web App
   ticket_app.css        стили
   ticket_app.js         форма, история в localStorage, статус бота
+  offline.html          локальная страница оффлайн-печати
+  offline.css           стили оффлайн-страницы
+  offline.js            форма и отправка на локальный сервер
 vtihub/
   config.py             Settings + argparse + .env/env
   db.py                 read-only доступ к внешней SQLite
@@ -30,6 +34,7 @@ vtihub/
   heartbeat.py          пинг Cloudflare Worker раз в 60 секунд
   watcher.py            мониторинг SQLite и публикация новых кейсов
   handlers.py           /start, текст, web_app_data
+  offline_server.py     локальный aiohttp-сервер оффлайн-печати
   app.py                dispatcher, startup/shutdown, retry, очистка кэша
   assets/
     consola.ttf         шрифт этикетки
@@ -58,11 +63,29 @@ VTIHUB_SUMATRA_PATH=C:\Program Files\SumatraPDF\SumatraPDF.exe
 ```bash
 python VTIHubBot.py                 # всё из .env
 python VTIHubBot.py --db ""         # без мониторинга БД (отладка Web App)
+python VTIHubBot.py --offline       # локальная страница печати, без Telegram
 ```
 
 Приоритет настроек: **CLI > переменные окружения > `.env` > дефолты**.
 
 Без `--channel`/`VTIHUB_CHANNEL` кейсы из БД только генерируют PDF и никуда не отправляются. Без `--print` печать отвечает «принтер не настроен».
+
+### Оффлайн-печать
+
+Нужна на случай, когда нет интернета или Telegram недоступен, а этикетки печатать надо.
+
+```bash
+python VTIHubBot.py --offline                  # http://127.0.0.1:8765
+python VTIHubBot.py --offline --print "\\server\printer"
+python VTIHubBot.py --offline --offline-port 9000
+```
+
+- Токен бота в этом режиме не нужен: он не требует `VTIHUB_TOKEN`.
+- Принтер берётся из `--print` / `VTIHUB_PRINTER`, SumatraPDF — из `VTIHUB_SUMATRA_PATH`.
+- Страница (`web/offline.html`) отдаётся локальным aiohttp-сервером; поля — телефон и описание, кнопки `🖨️ x1/x2/x3`.
+- На этикетке оператор — фиксированный `WEB`.
+- Параметры сервера: `VTIHUB_OFFLINE_HOST` (по умолчанию `127.0.0.1`), `VTIHUB_OFFLINE_PORT` (по умолчанию `8765`), `VTIHUB_OFFLINE=1` — включить режим без флага.
+- Сервер слушает только localhost, наружу не выставляется. Временные PDF удаляются после печати.
 
 ## Настройка рабочей машины (Windows)
 
@@ -181,6 +204,7 @@ venv/bin/python -m compileall -q VTIHubBot.py vtihub
 venv/bin/python -c "from vtihub.app import build_dispatcher; from vtihub.config import load_settings; build_dispatcher(load_settings(['--token','test']))"
 venv/bin/python -m vtihub.label   # создаст test_label.pdf (артефакт, игнорируется git)
 node --check web/ticket_app.js
+node --check web/offline.js
 ```
 
 Автотестов пока нет. Для изменений в БД/watcher можно поднять временную SQLite (см. историю коммитов) и прогнать `monitor_database` с фейковым ботом.
