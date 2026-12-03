@@ -64,17 +64,6 @@ body {
 	white-space: nowrap;
 }
 
-.mode-badge {
-	font-size: 12px;
-	color: var(--success-color);
-	border: 1px solid var(--success-color);
-	border-radius: 999px;
-	padding: 2px 10px;
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	cursor: help;
-}
-
 .input-group {
 	margin-bottom: 18px;
 }
