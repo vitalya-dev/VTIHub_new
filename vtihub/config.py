@@ -14,6 +14,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_WEB_APP_URL = "https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.html"
 DEFAULT_HEARTBEAT_URL = "https://vtihub.vitalya-dev.workers.dev/heartbeat"
 DEFAULT_STATE_SECRET = "your_very_secret_and_unique_key_here"
+DEFAULT_OFFLINE_HOST = "127.0.0.1"
+DEFAULT_OFFLINE_PORT = 8765
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,9 @@ class Settings:
     cache_dir: Path = BASE_DIR / "pdf_cache"
     state_dir: Path = BASE_DIR / "bot_data"
     state_secret: str = DEFAULT_STATE_SECRET
+    offline: bool = False
+    offline_host: str = DEFAULT_OFFLINE_HOST
+    offline_port: int = DEFAULT_OFFLINE_PORT
 
     def ensure_dirs(self) -> None:
         """Create runtime directories if they do not exist yet."""
@@ -40,6 +45,23 @@ class Settings:
 def _env(name: str, default: str = "") -> str:
     value = os.environ.get(name)
     return value if value else default
+
+
+def _env_bool(name: str) -> bool:
+    return _env(name).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = _env(name)
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        logging.getLogger(__name__).warning(
+            "Некорректное значение %s=%r, использую %s", name, raw, default
+        )
+        return default
 
 
 def _load_dotenv(path: Path = BASE_DIR / ".env") -> None:
@@ -66,6 +88,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--print", dest="printer_name", default=None, help="Printer name for PDFXCview")
     parser.add_argument("--channel", dest="channel_id", default=None, help="Target Channel ID (e.g. -1001234567890)")
     parser.add_argument("--db", dest="db_path", default=None, help="Path to the SQLite database on Samba share")
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Запустить локальный веб-сервер печати (работает без Telegram и интернета)",
+    )
+    parser.add_argument(
+        "--offline-host",
+        dest="offline_host",
+        default=None,
+        help="Адрес локального сервера печати (or VTIHUB_OFFLINE_HOST, по умолчанию 127.0.0.1)",
+    )
+    parser.add_argument(
+        "--offline-port",
+        dest="offline_port",
+        default=None,
+        type=int,
+        help="Порт локального сервера печати (or VTIHUB_OFFLINE_PORT, по умолчанию 8765)",
+    )
     return parser.parse_args(argv)
 
 
@@ -89,9 +129,15 @@ def load_settings(argv: list[str] | None = None) -> Settings:
         cache_dir=Path(_env("VTIHUB_CACHE_DIR", str(BASE_DIR / "pdf_cache"))),
         state_dir=Path(_env("VTIHUB_STATE_DIR", str(BASE_DIR / "bot_data"))),
         state_secret=_env("VTIHUB_STATE_SECRET", DEFAULT_STATE_SECRET),
+        offline=args.offline or _env_bool("VTIHUB_OFFLINE"),
+        offline_host=pick(args.offline_host, "VTIHUB_OFFLINE_HOST") or DEFAULT_OFFLINE_HOST,
+        offline_port=args.offline_port
+        if args.offline_port is not None
+        else _env_int("VTIHUB_OFFLINE_PORT", DEFAULT_OFFLINE_PORT),
     )
 
-    if not settings.token:
+    # В оффлайн-режиме токен и Telegram не нужны: печатаем локально.
+    if not settings.token and not settings.offline:
         raise SystemExit(
             "Не задан токен бота. Передайте --token или переменную окружения VTIHUB_TOKEN."
         )
