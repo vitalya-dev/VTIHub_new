@@ -8,6 +8,7 @@ venv/
 # Runtime data
 bot_data/
 pdf_cache/
+logs/
 *.pdf
 
 # Local secrets
