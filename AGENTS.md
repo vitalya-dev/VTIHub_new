@@ -162,7 +162,36 @@ venv\Scripts\python.exe VTIHubBot.py
 2. Нажать **🖨️ x1** → печатается одна этикетка, в логе нет ошибок.
 3. Выключить принтер → нажать 🖨️ → должно прийти «❌ Не удалось напечатать», в логе — `код выхода`/таймаут. Это подтверждает, что ошибки не маскируются.
 
-### 5. Автозапуск (NSSM)
+### 5. Автозапуск (Планировщик задач)
+
+На рабочей машине бот запускается задачей планировщика (имя задачи — `3`, корневая папка), которая поднимает ConEmu с окном консоли:
+
+- **Действие**: `C:\Program Files\ConEmu\ConEmu64.exe`
+- **Аргументы**: `-StartTSA -run C:\VTIHub_new\venv\Scripts\python.exe VTIHubBot.py --token "..." --print "\\server\printer" --channel "-100..." --db "\\server\share\cases.db"`
+- **Рабочая папка**: `C:\VTIHub_new`
+- **Условие**: «Выполнять только при входе пользователя» (`LogonType Interactive`) — иначе окно ConEmu не появится.
+
+Окно ConEmu при старте свёрнуто в панель задач: развернуть, чтобы видеть лог. Токен в аргументах задачи тот же, что в `.env`; в репозиторий его не коммитить.
+
+Перезапуск:
+
+```powershell
+Stop-ScheduledTask  -TaskName '3'   # остановить
+Start-ScheduledTask -TaskName '3'   # запустить
+Get-ScheduledTask   -TaskName '3' | Select-Object State
+```
+
+Перед запуском убедиться, что нет другого экземпляра (иначе `409 Conflict`):
+
+```powershell
+Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
+  Where-Object { $_.CommandLine -like '*VTIHubBot.py*' -and $_.CommandLine -notlike '*--offline*' } |
+  Select-Object ProcessId, CommandLine
+```
+
+Оффлайн-сервер поднимается отдельной задачей `VTIHubBot Offline` (`wscript scripts\offline_hidden.vbs`) и перезапускается так же.
+
+### 6. Автозапуск (NSSM, альтернатива)
 
 ```powershell
 nssm install VTIHubBot "C:\VTIHub_new\venv\Scripts\python.exe" "C:\VTIHub_new\VTIHubBot.py"
@@ -174,12 +203,13 @@ nssm start VTIHubBot
 
 Перед этим создать `logs`. Пути к шрифтам, кэшу и `.env` считаются от файлов проекта, поэтому рабочая папка не критична, но логи удобнее держать в проекте.
 
-### 6. Обновление
+### 7. Обновление
 
 ```powershell
 git pull
 venv\Scripts\python.exe -m pip install -r requirements.txt
-nssm restart VTIHubBot   # или перезапуск вручную
+Stop-ScheduledTask  -TaskName '3'
+Start-ScheduledTask -TaskName '3'
 ```
 
 Нельзя запускать два экземпляра с одним токеном: Telegram вернёт `409 Conflict`, а старт дополнительно делает `delete_webhook(drop_pending_updates=True)`.
@@ -214,7 +244,7 @@ node --check web/offline.js
 - **Фронтенд**: пуш в `master` → GitHub Pages пересобирается автоматически. Проверка:
   `curl -I https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.css` (должно быть 200).
   Если в Telegram виден старый UI — это кэш webview; помогает повторное открытие, либо `?v=N` в `VTIHUB_WEB_APP_URL`.
-- **Бот**: запускается вручную/службой на рабочей машине с Windows (для печати нужен SumatraPDF, fallback — PDFXCview). После `git pull` — перезапуск.
+- **Бот**: запускается задачей планировщика (`3`, ConEmu) на рабочей машине с Windows (для печати нужен SumatraPDF, fallback — PDFXCview). После `git pull` — перезапуск задачи (см. п. 5).
 - **Печать**: принтер TSC/Xprinter расшарен по Samba (`\\server\printer`). Нужен SumatraPDF, его путь берётся из `VTIHUB_SUMATRA_PATH` или стандартных папок; при отсутствии используется PDFXCview. В драйвере принтера один раз выставить бумагу 57×40 мм, масштаб 100% (Actual size) и зазор ролика (обычно 2 мм).
 - **Heartbeat** раз в 60 секунд пингует `VTIHUB_HEARTBEAT_URL`; статус-индикатор в Web App читает `WORKER_URL` (константа в `web/ticket_app.js` и URL воркера в `.env` должны указывать на один воркер).
 
