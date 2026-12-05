@@ -25,24 +25,22 @@ from reportlab.platypus import (
 logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent
-FONT_REGULAR_PATH = str(BASE_DIR / "assets" / "TerminusTTF-Regular.ttf")
-FONT_BOLD_PATH = str(BASE_DIR / "assets" / "TerminusTTF-Bold.ttf")
-FONT_NAME = "TerminusTTF"
-FONT_BOLD_NAME = "TerminusTTF-Bold"
+FONT_REGULAR_PATH = str(BASE_DIR / "assets" / "consola.ttf")
+FONT_BOLD_PATH = str(BASE_DIR / "assets" / "consolab.ttf")
+FONT_NAME = "Consolas"
+FONT_BOLD_NAME = "Consolas-Bold"
 
 _fonts_registered = False
 
 # Styles are constant, so build them once at import time.
-# Размеры подобраны под bitmap-страйки Terminus TTF (9/10.5/12/13.5/15 pt @ 96dpi),
-# чтобы на термопринтере не было антиалиасного «мыла».
 STYLE_HEADER_TITLE = ParagraphStyle(
-    "HeaderTitle", fontName=FONT_NAME, fontSize=12, leading=12, alignment=TA_LEFT
+    "HeaderTitle", fontName=FONT_NAME, fontSize=11, leading=11, alignment=TA_LEFT
 )
 STYLE_HEADER_TEXT = ParagraphStyle(
-    "HeaderText", fontName=FONT_NAME, fontSize=9, leading=9, alignment=TA_LEFT
+    "HeaderText", fontName=FONT_NAME, fontSize=7, leading=7.5, alignment=TA_LEFT
 )
 STYLE_PHONE = ParagraphStyle(
-    "PhoneStyle", fontName=FONT_NAME, fontSize=15, alignment=TA_CENTER, spaceAfter=2 * mm
+    "PhoneStyle", fontName=FONT_NAME, fontSize=14, alignment=TA_CENTER, spaceAfter=2 * mm
 )
 STYLE_INFO = ParagraphStyle("InfoStyle", fontName=FONT_NAME, fontSize=9, leading=9)
 
@@ -57,7 +55,7 @@ QR_BOTTOM = HEADER_BOTTOM + (HEADER_HEIGHT - QR_SIZE) / 2
 HEADER_TEXT_X = 15 * mm
 FRAME_PADDING_X = 2 * mm
 FRAME_PADDING_Y = 1 * mm
-INFO_FONT_SIZES = (10.5, 9)
+INFO_FONT_SIZES = (9, 8, 7, 6)
 
 
 def _ensure_fonts() -> bool:
@@ -72,7 +70,7 @@ def _ensure_fonts() -> bool:
         _fonts_registered = True
         return True
     except Exception as e:
-        logger.error("ОШИБКА: Файлы шрифтов Terminus TTF не найдены! Детали: %s", e)
+        logger.error("ОШИБКА: Файлы шрифтов 'consola.ttf' или 'consolab.ttf' не найдены! Детали: %s", e)
         return False
 
 
