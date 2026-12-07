@@ -108,6 +108,9 @@ static void print_help(void) {
     console_line(L"  labeler.exe --phone 89991234567 --model \"Lenovo\" --issue \"Не включается\"");
     console_line(L"  labeler.exe --accessories \"БП\"     комплектация для --preview/--print-test");
     console_line(L"  labeler.exe --dpi 203              DPI для --preview (по умолчанию 203)");
+    console_line(L"");
+    console_line(L"В окне: Tab/Shift+Tab — переход по полям, Enter — печать x1,");
+    console_line(L"Shift+Enter в «Неисправности» — перенос строки.");
 }
 
 /* ---------- аргументы ---------- */
@@ -361,6 +364,39 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         int id = LOWORD(wp);
         int code = HIWORD(wp);
 
+        /* Enter и Ctrl+Enter приходят сюда акселератором как IDOK: печатаем x1
+         * из любого поля. Если фокус на кнопке — нажимаем именно её. */
+        if (id == IDOK) {
+            HWND focus = GetFocus();
+            int i;
+
+            /* Открытый список принтеров: Enter выбирает пункт, а не печатает. */
+            if (focus == g_app.h_printer &&
+                SendMessageW(g_app.h_printer, CB_GETDROPPEDSTATE, 0, 0)) {
+                SendMessageW(g_app.h_printer, WM_KEYDOWN, VK_RETURN, 0);
+                SendMessageW(g_app.h_printer, WM_KEYUP, VK_RETURN, 0);
+                return 0;
+            }
+            for (i = 0; i < 3; i++) {
+                if (focus == g_app.h_print_btn[i]) {
+                    if (!g_app.busy) {
+                        start_print(i + 1);
+                    }
+                    return 0;
+                }
+            }
+            for (i = 0; i < 4; i++) {
+                if (focus == g_app.h_acc_btn[i]) {
+                    add_accessory(i);
+                    return 0;
+                }
+            }
+            if (!g_app.busy) {
+                start_print(1);
+            }
+            return 0;
+        }
+
         if (id >= IDC_PRINT_BASE && id < IDC_PRINT_BASE + 3 && code == BN_CLICKED) {
             if (!g_app.busy) {
                 start_print(id - IDC_PRINT_BASE + 1);
@@ -436,6 +472,13 @@ static int run_gui(HINSTANCE inst, int show) {
     HWND hwnd;
     MSG msg;
     RECT rect;
+    /* Enter и Ctrl+Enter — печать x1 из любого поля. Shift+Enter не трогаем:
+     * в «Неисправности» это перенос строки. */
+    ACCEL accel[2] = {
+        {FVIRTKEY, VK_RETURN, IDOK},
+        {FVIRTKEY | FCONTROL, VK_RETURN, IDOK},
+    };
+    HACCEL hotkeys = CreateAcceleratorTableW(accel, 2);
 
     ZeroMemory(&wc, sizeof(wc));
     wc.cbSize = sizeof(wc);
@@ -472,10 +515,16 @@ static int run_gui(HINSTANCE inst, int show) {
     UpdateWindow(hwnd);
 
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
+        if (hotkeys != NULL && TranslateAcceleratorW(hwnd, hotkeys, &msg) != 0) {
+            continue;
+        }
         if (!IsDialogMessageW(g_app.hwnd, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+    }
+    if (hotkeys != NULL) {
+        DestroyAcceleratorTable(hotkeys);
     }
     return 0;
 }

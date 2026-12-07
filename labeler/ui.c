@@ -1,5 +1,6 @@
 #include "app.h"
 
+#include <commctrl.h>
 #include <wchar.h>
 
 #include "printer.h"
@@ -85,6 +86,26 @@ static void apply_ui_font(HWND control) {
     SendMessageW(control, WM_SETFONT, (WPARAM)g_app.font_ui, TRUE);
 }
 
+/* Многострочный EDIT с ES_WANTRETURN отвечает на WM_GETDLGCODE как
+ * DLGC_WANTALLKEYS, поэтому IsDialogMessage отдаёт ему Tab и фокус застревает.
+ * Переводим фокус сами: Tab — вперёд, Shift+Tab — назад. */
+static LRESULT CALLBACK issue_edit_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
+                                        UINT_PTR id, DWORD_PTR data) {
+    (void)id;
+    (void)data;
+
+    if (msg == WM_KEYDOWN && wp == VK_TAB) {
+        BOOL previous = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+        HWND next = GetNextDlgTabItem(GetParent(hwnd), hwnd, previous);
+
+        if (next != NULL) {
+            SetFocus(next);
+        }
+        return 0;
+    }
+    return DefSubclassProc(hwnd, msg, wp, lp);
+}
+
 void ui_init(HWND hwnd) {
     int y;
     int i;
@@ -111,6 +132,7 @@ void ui_init(HWND hwnd) {
     g_app.h_model = create_edit(hwnd, IDC_MODEL, 0);
     g_app.h_issue = create_edit(hwnd, IDC_ISSUE,
                                 ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL);
+    SetWindowSubclass(g_app.h_issue, issue_edit_proc, 0, 0);
     g_app.h_acc = create_edit(hwnd, IDC_ACC, 0);
     g_app.h_status = create_label(hwnd, L"Готово к печати", IDC_STATUS);
 

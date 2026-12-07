@@ -56,7 +56,7 @@ EOF
 	-o labeler.exe \
 	main.c ui.c label.c printer.c preview.c config.c phone.c qrcodegen.c \
 	"$BUILD/resources.o" \
-	-lgdi32 -lwinspool -lshell32 -static -s
+	-lgdi32 -lwinspool -lshell32 -lcomctl32 -static -s
 
 ls -lh labeler.exe
 echo "Готово: $(pwd)/labeler.exe"
