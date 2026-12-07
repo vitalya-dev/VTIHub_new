@@ -5,6 +5,7 @@
 
 typedef struct {
     wchar_t printer[256];
+    wchar_t hotkey[64];
 } Config;
 
 /* %EXE_DIR%\labeler.ini */

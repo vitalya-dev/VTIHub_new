@@ -19,6 +19,21 @@
 #define MAX_PRINTERS 64
 #define PRINTER_NAME_MAX 256
 
+#define HOTKEY_ID 1
+#define WM_APP_TRAY (WM_APP + 2)
+#define IDM_TRAY_SHOW 2001
+#define IDM_TRAY_EXIT 2002
+
+#define AUTOSTART_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+#define AUTOSTART_NAME L"VTIHubLabeler"
+
+static BOOL g_start_hidden;
+static BOOL g_tray_added;
+static NOTIFYICONDATAW g_tray;
+static UINT g_taskbar_created;
+
+static HICON load_app_icon(HINSTANCE inst, int width, int height);
+
 App g_app;
 
 static wchar_t g_last_error[512];
@@ -46,6 +61,9 @@ typedef struct {
     int list_printers;
     int help;
     int dpi;
+    int hidden;
+    int install_autostart;
+    int remove_autostart;
 } Args;
 
 typedef struct {
@@ -108,6 +126,11 @@ static void print_help(void) {
     console_line(L"  labeler.exe --phone 89991234567 --model \"Lenovo\" --issue \"Не включается\"");
     console_line(L"  labeler.exe --accessories \"БП\"     комплектация для --preview/--print-test");
     console_line(L"  labeler.exe --dpi 203              DPI для --preview (по умолчанию 203)");
+    console_line(L"  labeler.exe --hidden               запустить свёрнутым в трей (для автозагрузки)");
+    console_line(L"  labeler.exe --install-autostart    прописать автозагрузку с --hidden");
+    console_line(L"  labeler.exe --remove-autostart     убрать автозагрузку");
+    console_line(L"");
+    console_line(L"Горячая клавиша — [hotkey] combo в labeler.ini (по умолчанию win+`).");
     console_line(L"");
     console_line(L"В окне: Tab/Shift+Tab — переход по полям, Enter — печать x1,");
     console_line(L"Shift+Enter в «Неисправности» — перенос строки.");
@@ -148,6 +171,12 @@ static void parse_args(Args *args) {
             wstr_copy(args->issue, 1024, argv[++i]);
         } else if (wcscmp(arg, L"--accessories") == 0 && i + 1 < argc) {
             wstr_copy(args->acc, 256, argv[++i]);
+        } else if (wcscmp(arg, L"--hidden") == 0) {
+            args->hidden = 1;
+        } else if (wcscmp(arg, L"--install-autostart") == 0) {
+            args->install_autostart = 1;
+        } else if (wcscmp(arg, L"--remove-autostart") == 0) {
+            args->remove_autostart = 1;
         } else if (wcscmp(arg, L"--dpi") == 0 && i + 1 < argc) {
             int dpi = _wtoi(argv[++i]);
             if (dpi >= 96 && dpi <= 1200) {
@@ -352,9 +381,155 @@ static void start_print(int copies) {
     }
 }
 
+/* ---------- глобальная горячая клавиша ---------- */
+
+static UINT key_from_name(const wchar_t *name) {
+    if (name == NULL || name[0] == L'\0') {
+        return 0;
+    }
+    if (name[1] == L'\0') {
+        wchar_t c = name[0];
+
+        if (c == L'`' || c == L'~') {
+            return VK_OEM_3;
+        }
+        if (c >= L'a' && c <= L'z') {
+            c = (wchar_t)(c - L'a' + L'A');
+        }
+        if ((c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9')) {
+            return (UINT)c;
+        }
+        return 0;
+    }
+    if (name[0] == L'F' || name[0] == L'f') {
+        int number = _wtoi(name + 1);
+
+        if (number >= 1 && number <= 24) {
+            return (UINT)(VK_F1 + number - 1);
+        }
+    }
+    if (_wcsicmp(name, L"space") == 0) {
+        return VK_SPACE;
+    }
+    return 0;
+}
+
+/* Разбирает "win+`", "ctrl+alt+l", "none". 0 — клавиша отключена или строка кривая. */
+static int parse_hotkey(const wchar_t *text, UINT *mods, UINT *vk) {
+    wchar_t buffer[64];
+    wchar_t *context = NULL;
+    wchar_t *token;
+    UINT m = 0;
+    UINT key = 0;
+
+    if (text == NULL || mods == NULL || vk == NULL) {
+        return 0;
+    }
+    wstr_copy(buffer, 64, text);
+    wstr_trim(buffer);
+    if (buffer[0] == L'\0' || _wcsicmp(buffer, L"none") == 0) {
+        return 0;
+    }
+
+    token = wcstok(buffer, L"+", &context);
+    while (token != NULL) {
+        wstr_trim(token);
+        if (_wcsicmp(token, L"win") == 0) {
+            m |= MOD_WIN;
+        } else if (_wcsicmp(token, L"ctrl") == 0) {
+            m |= MOD_CONTROL;
+        } else if (_wcsicmp(token, L"alt") == 0) {
+            m |= MOD_ALT;
+        } else if (_wcsicmp(token, L"shift") == 0) {
+            m |= MOD_SHIFT;
+        } else {
+            key = key_from_name(token);
+        }
+        token = wcstok(NULL, L"+", &context);
+    }
+
+    /* Без модификатора горячая клавиша перехватила бы обычное нажатие. */
+    if (key == 0 || m == 0) {
+        return 0;
+    }
+    *mods = m;
+    *vk = key;
+    return 1;
+}
+
+static void show_app_window(HWND hwnd) {
+    BOOL was_visible = IsWindowVisible(hwnd);
+
+    if (IsIconic(hwnd)) {
+        ShowWindow(hwnd, SW_RESTORE);
+    } else {
+        ShowWindow(hwnd, SW_SHOW);
+    }
+    /* Поверх остальных окон: оператор ждёт форму, а не ищет её в панели задач. */
+    SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SetForegroundWindow(hwnd);
+    /* Только при появлении из трея: если окно уже на экране, не сбиваем
+     * оператору поле и выделение. */
+    if (!was_visible && g_app.h_phone != NULL) {
+        SetFocus(g_app.h_phone);
+        SendMessageW(g_app.h_phone, EM_SETSEL, 0, -1);
+    }
+}
+
+/* ---------- трей ---------- */
+
+static HICON tray_icon(HINSTANCE inst) {
+    return load_app_icon(inst, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
+}
+
+static void tray_add(HWND hwnd) {
+    ZeroMemory(&g_tray, sizeof(g_tray));
+    g_tray.cbSize = sizeof(g_tray);
+    g_tray.hWnd = hwnd;
+    g_tray.uID = 1;
+    g_tray.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    g_tray.uCallbackMessage = WM_APP_TRAY;
+    g_tray.hIcon = tray_icon(g_app.inst);
+    wstr_copy(g_tray.szTip, sizeof(g_tray.szTip) / sizeof(g_tray.szTip[0]), WINDOW_TITLE);
+    g_tray_added = Shell_NotifyIconW(NIM_ADD, &g_tray);
+}
+
+static void tray_remove(void) {
+    if (g_tray_added) {
+        Shell_NotifyIconW(NIM_DELETE, &g_tray);
+        g_tray_added = FALSE;
+    }
+}
+
+static void tray_menu(HWND hwnd) {
+    POINT pt;
+    HMENU menu = CreatePopupMenu();
+
+    if (menu == NULL) {
+        return;
+    }
+    AppendMenuW(menu, MF_STRING, IDM_TRAY_SHOW, L"Показать");
+    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(menu, MF_STRING, IDM_TRAY_EXIT, L"Выход");
+
+    GetCursorPos(&pt);
+    /* Без SetForegroundWindow меню не закроется по клику мимо. */
+    SetForegroundWindow(hwnd);
+    TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hwnd, NULL);
+    DestroyMenu(menu);
+}
+
 /* ---------- окно ---------- */
 
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    /* Explorer перезапустился — иконку в трее надо добавить заново. */
+    if (g_taskbar_created != 0 && msg == g_taskbar_created) {
+        if (g_start_hidden) {
+            tray_add(hwnd);
+        }
+        return 0;
+    }
+
     switch (msg) {
     case WM_CREATE:
         ui_init(hwnd);
@@ -363,6 +538,15 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_COMMAND: {
         int id = LOWORD(wp);
         int code = HIWORD(wp);
+
+        if (id == IDM_TRAY_SHOW) {
+            show_app_window(hwnd);
+            return 0;
+        }
+        if (id == IDM_TRAY_EXIT) {
+            DestroyWindow(hwnd);
+            return 0;
+        }
 
         /* Enter и Ctrl+Enter приходят сюда акселератором как IDOK: печатаем x1
          * из любого поля. Если фокус на кнопке — нажимаем именно её. */
@@ -450,7 +634,32 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
 
+    case WM_HOTKEY:
+        if (wp == HOTKEY_ID) {
+            show_app_window(hwnd);
+        }
+        return 0;
+
+    case WM_APP_TRAY:
+        if ((UINT)lp == WM_LBUTTONDBLCLK) {
+            show_app_window(hwnd);
+        } else if ((UINT)lp == WM_RBUTTONUP || (UINT)lp == WM_CONTEXTMENU) {
+            tray_menu(hwnd);
+        }
+        return 0;
+
+    case WM_CLOSE:
+        /* Запущенный с --hidden живёт в трее: крестик прячет, выходит только
+         * через меню трея, иначе горячая клавиша перестала бы работать. */
+        if (g_start_hidden) {
+            ShowWindow(hwnd, SW_HIDE);
+            return 0;
+        }
+        break;
+
     case WM_DESTROY:
+        UnregisterHotKey(hwnd, HOTKEY_ID);
+        tray_remove();
         PostQuitMessage(0);
         return 0;
 
@@ -472,6 +681,9 @@ static int run_gui(HINSTANCE inst, int show) {
     HWND hwnd;
     MSG msg;
     RECT rect;
+    HANDLE mutex;
+    UINT mods = 0;
+    UINT vk = 0;
     /* Enter и Ctrl+Enter — печать x1 из любого поля. Shift+Enter не трогаем:
      * в «Неисправности» это перенос строки. */
     ACCEL accel[2] = {
@@ -479,6 +691,22 @@ static int run_gui(HINSTANCE inst, int show) {
         {FVIRTKEY | FCONTROL, VK_RETURN, IDOK},
     };
     HACCEL hotkeys = CreateAcceleratorTableW(accel, 2);
+
+    /* Второй экземпляр не нужен: он не зарегистрирует хоткей. Вместо этого
+     * показываем уже запущенное окно. */
+    mutex = CreateMutexW(NULL, TRUE, L"Local\\VTIHubLabelerInstance");
+    if (mutex != NULL && GetLastError() == ERROR_ALREADY_EXISTS) {
+        HWND existing = FindWindowW(WINDOW_CLASS, NULL);
+
+        if (existing != NULL) {
+            PostMessageW(existing, WM_HOTKEY, HOTKEY_ID, 0);
+        }
+        CloseHandle(mutex);
+        if (hotkeys != NULL) {
+            DestroyAcceleratorTable(hotkeys);
+        }
+        return 0;
+    }
 
     ZeroMemory(&wc, sizeof(wc));
     wc.cbSize = sizeof(wc);
@@ -511,6 +739,23 @@ static int run_gui(HINSTANCE inst, int show) {
     ui_fill_printers();
     ui_apply_saved_printer();
 
+    g_start_hidden = (show == SW_HIDE);
+    g_taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
+    if (g_start_hidden) {
+        tray_add(hwnd);
+    }
+
+    if (parse_hotkey(g_app.cfg.hotkey, &mods, &vk)) {
+        if (!RegisterHotKey(hwnd, HOTKEY_ID, mods, vk)) {
+            wchar_t text[600];
+
+            _snwprintf(text, 600, L"Горячая клавиша %ls занята другой программой",
+                       g_app.cfg.hotkey);
+            text[599] = L'\0';
+            ui_set_status(text, STATUS_KIND_ERROR);
+        }
+    }
+
     ShowWindow(hwnd, show);
     UpdateWindow(hwnd);
 
@@ -526,7 +771,41 @@ static int run_gui(HINSTANCE inst, int show) {
     if (hotkeys != NULL) {
         DestroyAcceleratorTable(hotkeys);
     }
+    if (mutex != NULL) {
+        CloseHandle(mutex);
+    }
     return 0;
+}
+
+/* ---------- автозагрузка ---------- */
+
+/* HKCU\...\Run: "путь\labeler.exe" --hidden. Прав администратора не нужно. */
+static int autostart_set(int enable) {
+    HKEY key;
+    LONG rc;
+
+    rc = RegOpenKeyExW(HKEY_CURRENT_USER, AUTOSTART_KEY, 0, KEY_SET_VALUE, &key);
+    if (rc != ERROR_SUCCESS) {
+        return 0;
+    }
+    if (enable) {
+        wchar_t exe[MAX_PATH];
+        wchar_t value[MAX_PATH + 32];
+
+        GetModuleFileNameW(NULL, exe, MAX_PATH);
+        exe[MAX_PATH - 1] = L'\0';
+        _snwprintf(value, MAX_PATH + 32, L"\"%ls\" --hidden", exe);
+        value[MAX_PATH + 31] = L'\0';
+        rc = RegSetValueExW(key, AUTOSTART_NAME, 0, REG_SZ, (const BYTE *)value,
+                            (DWORD)((wcslen(value) + 1) * sizeof(wchar_t)));
+    } else {
+        rc = RegDeleteValueW(key, AUTOSTART_NAME);
+        if (rc == ERROR_FILE_NOT_FOUND) {
+            rc = ERROR_SUCCESS;
+        }
+    }
+    RegCloseKey(key);
+    return rc == ERROR_SUCCESS;
 }
 
 static int run_cli(const Args *args) {
@@ -632,5 +911,18 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE previous, PWSTR cmdline, int show)
         return run_cli(&args);
     }
 
-    return run_gui(inst, show);
+    if (args.install_autostart || args.remove_autostart) {
+        int enable = args.install_autostart;
+
+        console_attach();
+        if (autostart_set(enable)) {
+            console_line(enable ? L"Автозагрузка включена: labeler.exe --hidden"
+                                : L"Автозагрузка выключена");
+        } else {
+            console_line(L"Не удалось изменить автозагрузку");
+        }
+        return 0;
+    }
+
+    return run_gui(inst, args.hidden ? SW_HIDE : show);
 }

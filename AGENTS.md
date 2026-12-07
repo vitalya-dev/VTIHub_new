@@ -128,6 +128,11 @@ labeler.exe --preview out.bmp            # рендер этикетки в BMP 
   `AddFontMemResourceEx`; при неудаче — fallback на Consolas.
 - Иконка `labeler.ico` встроена ресурсом `1 ICON` и грузится `LoadImageW`
   отдельно для большого и малого размера; при неудаче — стандартная иконка Windows.
+- Горячая клавиша — глобальный `RegisterHotKey` по `[hotkey] combo` из `labeler.ini`
+  (по умолчанию ``win+` ``). `--hidden` запускает свёрнутым в трей, `--install-autostart`
+  прописывает `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` с `--hidden`;
+  в этом режиме крестик прячет окно, выход — через меню трея. Повторный запуск
+  показывает окно первого экземпляра (мьютекс `Local\VTIHubLabelerInstance`).
 - `--preview` — единственный способ проверить вёрстку без принтера; на Linux
   запускается через Wine: `WINEPREFIX=... wine labeler.exe --preview out.bmp`.
 
