@@ -48,6 +48,7 @@ labeler/                нативная утилита печати (C, Win32 +
   config.c              labeler.ini рядом с exe
   phone.c               валидация и форматирование телефона
   qrcodegen.c           QR-код (Project Nayuki, MIT)
+  labeler.ico           иконка окна и exe
   build.sh              кросс-сборка mingw-w64
 ```
 
@@ -119,6 +120,8 @@ labeler.exe --preview out.bmp            # рендер этикетки в BMP 
   текста в `test_label.pdf` (`pdftotext -bbox`). При правке вёрстки менять оба места.
 - Шрифты Terminus TTF встроены в exe ресурсами (`RCDATA` 1 и 2) и грузятся
   `AddFontMemResourceEx`; при неудаче — fallback на Consolas.
+- Иконка `labeler.ico` встроена ресурсом `1 ICON` и грузится `LoadImageW`
+  отдельно для большого и малого размера; при неудаче — стандартная иконка Windows.
 - `--preview` — единственный способ проверить вёрстку без принтера; на Linux
   запускается через Wine: `WINEPREFIX=... wine labeler.exe --preview out.bmp`.
 

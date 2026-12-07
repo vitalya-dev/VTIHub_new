@@ -65,6 +65,7 @@ preview.c    рендер в BMP для проверки
 config.c     labeler.ini
 phone.c      валидация и форматирование телефона
 qrcodegen.c  QR-код (Project Nayuki, MIT)
+labeler.ico  иконка окна и exe
 ```
 
 ## Ограничения

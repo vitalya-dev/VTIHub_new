@@ -34,6 +34,7 @@ mkdir -p "$BUILD"
 cp "$FONTS_DIR/TerminusTTF-Regular.ttf" "$BUILD/"
 cp "$FONTS_DIR/TerminusTTF-Bold.ttf" "$BUILD/"
 cp labeler.manifest "$BUILD/"
+cp labeler.ico "$BUILD/"
 
 # Шрифты и манифест кладём в exe, чтобы получить один файл без зависимостей.
 # GCC 16 дополнительно линкует свой default-manifest.o, поэтому ld пишет
@@ -42,6 +43,7 @@ cp labeler.manifest "$BUILD/"
 cat >"$BUILD/resources.rc" <<'EOF'
 1 RCDATA "TerminusTTF-Regular.ttf"
 2 RCDATA "TerminusTTF-Bold.ttf"
+1 ICON "labeler.ico"
 1 24 "labeler.manifest"
 EOF
 

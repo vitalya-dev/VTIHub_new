@@ -15,6 +15,7 @@
 
 #define WINDOW_CLASS L"VTIHubLabeler"
 #define WINDOW_TITLE L"Печать этикеток — VTIHub"
+#define APP_ICON_ID 1
 #define MAX_PRINTERS 64
 #define PRINTER_NAME_MAX 256
 
@@ -423,6 +424,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+static HICON load_app_icon(HINSTANCE inst, int width, int height) {
+    HICON icon = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(APP_ICON_ID), IMAGE_ICON, width, height,
+                                   LR_DEFAULTCOLOR);
+
+    return icon != NULL ? icon : LoadIconW(NULL, IDI_APPLICATION);
+}
+
 static int run_gui(HINSTANCE inst, int show) {
     WNDCLASSEXW wc;
     HWND hwnd;
@@ -435,8 +443,9 @@ static int run_gui(HINSTANCE inst, int show) {
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
     wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
-    wc.hIcon = LoadIconW(NULL, IDI_APPLICATION);
-    wc.hIconSm = LoadIconW(NULL, IDI_APPLICATION);
+    wc.hIcon = load_app_icon(inst, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON));
+    wc.hIconSm = load_app_icon(inst, GetSystemMetrics(SM_CXSMICON),
+                               GetSystemMetrics(SM_CYSMICON));
     wc.lpszClassName = WINDOW_CLASS;
     if (!RegisterClassExW(&wc)) {
         return 1;
