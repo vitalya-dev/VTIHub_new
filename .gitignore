@@ -13,3 +13,9 @@ logs/
 
 # Local secrets
 .env
+
+# labeler (C-утилита оффлайн-печати)
+labeler/build/
+labeler/*.exe
+labeler/*.bmp
+labeler/labeler.ini
