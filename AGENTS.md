@@ -37,8 +37,10 @@ vtihub/
   offline_server.py     локальный aiohttp-сервер оффлайн-печати
   app.py                dispatcher, startup/shutdown, retry, очистка кэша
   assets/
-    consola.ttf         шрифт этикетки
-    consolab.ttf        жирный шрифт этикетки
+    consola.ttf         шрифт этикетки (PDF)
+    consolab.ttf        жирный шрифт этикетки (PDF)
+    TerminusTTF-Regular.ttf  шрифт, встраиваемый в labeler.exe
+    TerminusTTF-Bold.ttf     жирный шрифт для labeler.exe
 labeler/                нативная утилита печати (C, Win32 + GDI), отдельный exe
   main.c                WinMain, разбор аргументов, поток печати
   ui.c                  окно и контролы
