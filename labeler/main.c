@@ -39,8 +39,6 @@ App g_app;
 static wchar_t g_last_error[512];
 static wchar_t g_last_ok[512];
 
-static const wchar_t *ACC_NAMES[4] = {L"БП", L"Сумка", L"Кабель", L"Мышь"};
-
 static const wchar_t *DEMO_PHONE = L"+7 (999) 123-45-67";
 static const wchar_t *DEMO_OPERATOR = L"Иван Иванов";
 static const wchar_t *DEMO_TIME = L"14:30 15.05.2024";
@@ -132,7 +130,7 @@ static void print_help(void) {
     console_line(L"");
     console_line(L"Горячая клавиша — [hotkey] combo в labeler.ini (по умолчанию win+`).");
     console_line(L"");
-    console_line(L"В окне: Tab/Shift+Tab — переход по полям, Enter — печать x1,");
+    console_line(L"В окне: Tab/Shift+Tab — переход по полям, Enter — печать этикетки,");
     console_line(L"Shift+Enter в «Неисправности» — перенос строки.");
 }
 
@@ -256,8 +254,7 @@ static unsigned __stdcall print_worker(void *param) {
     error[0] = L'\0';
     result = printer_print(job->printer, &job->data, job->copies, error, 512);
     if (result == 0) {
-        _snwprintf(g_last_ok, 512, L"Напечатано: %d шт.", job->copies);
-        g_last_ok[511] = L'\0';
+        wstr_copy(g_last_ok, 512, L"Этикетка отправлена");
     } else {
         wstr_copy(g_last_error, 512, error);
     }
@@ -266,47 +263,7 @@ static unsigned __stdcall print_worker(void *param) {
     return 0;
 }
 
-static void add_accessory(int index) {
-    wchar_t current[512];
-    wchar_t updated[1024];
-    const wchar_t *name = ACC_NAMES[index];
-    int found = 0;
-
-    GetWindowTextW(g_app.h_acc, current, 512);
-    wstr_trim(current);
-
-    if (current[0] == L'\0') {
-        wstr_copy(updated, 1024, name);
-    } else {
-        wchar_t copy[512];
-        wchar_t *part;
-
-        wstr_copy(copy, 512, current);
-        part = copy;
-        while (part != NULL && *part != L'\0') {
-            wchar_t *comma = wcschr(part, L',');
-            if (comma != NULL) {
-                *comma = L'\0';
-            }
-            wstr_trim(part);
-            if (_wcsicmp(part, name) == 0) {
-                found = 1;
-                break;
-            }
-            part = (comma != NULL) ? comma + 1 : NULL;
-        }
-        if (found) {
-            return;
-        }
-        _snwprintf(updated, 1024, L"%ls, %ls", current, name);
-        updated[1023] = L'\0';
-    }
-
-    SetWindowTextW(g_app.h_acc, updated);
-    SetFocus(g_app.h_acc);
-}
-
-static void start_print(int copies) {
+static void start_print(void) {
     wchar_t phone[64];
     wchar_t model[256];
     wchar_t issue[1024];
@@ -363,7 +320,7 @@ static void start_print(int copies) {
     job->data.operator_name = job->operator_name;
     job->data.time_str = job->time_str;
     job->data.description = job->description;
-    job->copies = copies;
+    job->copies = 1;
 
     ui_set_busy(TRUE);
     ui_set_status(L"Печать...", STATUS_KIND_PENDING);
@@ -548,11 +505,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
 
-        /* Enter и Ctrl+Enter приходят сюда акселератором как IDOK: печатаем x1
-         * из любого поля. Если фокус на кнопке — нажимаем именно её. */
+        /* Enter и Ctrl+Enter приходят сюда акселератором как IDOK: печатаем
+         * одну этикетку из любого поля. */
         if (id == IDOK) {
             HWND focus = GetFocus();
-            int i;
 
             /* Открытый список принтеров: Enter выбирает пункт, а не печатает. */
             if (focus == g_app.h_printer &&
@@ -561,36 +517,12 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 SendMessageW(g_app.h_printer, WM_KEYUP, VK_RETURN, 0);
                 return 0;
             }
-            for (i = 0; i < 3; i++) {
-                if (focus == g_app.h_print_btn[i]) {
-                    if (!g_app.busy) {
-                        start_print(i + 1);
-                    }
-                    return 0;
-                }
-            }
-            for (i = 0; i < 4; i++) {
-                if (focus == g_app.h_acc_btn[i]) {
-                    add_accessory(i);
-                    return 0;
-                }
-            }
             if (!g_app.busy) {
-                start_print(1);
+                start_print();
             }
             return 0;
         }
 
-        if (id >= IDC_PRINT_BASE && id < IDC_PRINT_BASE + 3 && code == BN_CLICKED) {
-            if (!g_app.busy) {
-                start_print(id - IDC_PRINT_BASE + 1);
-            }
-            return 0;
-        }
-        if (id >= IDC_ACC_BASE && id < IDC_ACC_BASE + 4 && code == BN_CLICKED) {
-            add_accessory(id - IDC_ACC_BASE);
-            return 0;
-        }
         if (id == IDC_PRINTER && code == CBN_SELCHANGE) {
             ui_save_printer_choice();
             return 0;
@@ -599,6 +531,11 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
 
     case WM_CTLCOLORSTATIC:
+        if ((HWND)lp == g_app.h_hint) {
+            SetTextColor((HDC)wp, RGB(0x66, 0x66, 0x66));
+            SetBkMode((HDC)wp, TRANSPARENT);
+            return (LRESULT)GetSysColorBrush(COLOR_BTNFACE);
+        }
         if ((HWND)lp == g_app.h_status) {
             COLORREF color = RGB(0x55, 0x55, 0x55);
 
@@ -684,8 +621,8 @@ static int run_gui(HINSTANCE inst, int show) {
     HANDLE mutex;
     UINT mods = 0;
     UINT vk = 0;
-    /* Enter и Ctrl+Enter — печать x1 из любого поля. Shift+Enter не трогаем:
-     * в «Неисправности» это перенос строки. */
+    /* Enter и Ctrl+Enter — печать одной этикетки из любого поля. Shift+Enter
+     * не трогаем: в «Неисправности» это перенос строки. */
     ACCEL accel[2] = {
         {FVIRTKEY, VK_RETURN, IDOK},
         {FVIRTKEY | FCONTROL, VK_RETURN, IDOK},

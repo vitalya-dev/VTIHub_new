@@ -10,8 +10,7 @@
 #define IDC_ISSUE 1004
 #define IDC_ACC 1005
 #define IDC_STATUS 1006
-#define IDC_ACC_BASE 1010 /* 1010..1013 */
-#define IDC_PRINT_BASE 1020 /* 1020..1022 */
+#define IDC_HINT 1007
 #define IDC_LABEL_BASE 1030 /* 1030.. */
 
 #define WM_APP_PRINT_DONE (WM_APP + 1)
@@ -33,11 +32,9 @@ typedef struct {
     HWND h_issue;
     HWND h_acc;
     HWND h_status;
-    HWND h_acc_btn[4];
-    HWND h_print_btn[3];
+    HWND h_hint;
     HFONT font_ui;
     HFONT font_ui_bold;
-    HFONT font_ui_big;
     int dpi;
     Config cfg;
     wchar_t cfg_path[MAX_PATH];

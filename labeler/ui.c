@@ -9,19 +9,16 @@
 /* Все размеры ниже — в пикселях при 96 DPI; ui_scale() переводит их в
  * реальные пиксели монитора. */
 #define CLIENT_W 460
-#define CLIENT_H 550
+#define CLIENT_H 512
 #define MARGIN 16
 #define FIELD_W (CLIENT_W - 2 * MARGIN)
 #define ROW_H 30
 #define LABEL_H 20
-#define BUTTON_H 56
-#define ACC_BUTTON_H 30
+#define HINT_H 66
 #define STATUS_H 26
 
 #define MAX_PRINTERS 64
 #define PRINTER_NAME_MAX 256
-
-static const wchar_t *ACC_NAMES[4] = {L"БП", L"Сумка", L"Кабель", L"Мышь"};
 
 static int g_ui_dpi = 0;
 
@@ -65,11 +62,6 @@ static HWND create_edit(HWND parent, int id, DWORD extra_style) {
                            0, 0, 0, parent, (HMENU)(INT_PTR)id, g_app.inst, NULL);
 }
 
-static HWND create_button(HWND parent, const wchar_t *text, int id) {
-    return CreateWindowExW(0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-                           0, 0, 0, 0, parent, (HMENU)(INT_PTR)id, g_app.inst, NULL);
-}
-
 static HFONT make_ui_font(int points, int weight) {
     LOGFONTW lf;
 
@@ -108,7 +100,6 @@ static LRESULT CALLBACK issue_edit_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
 
 void ui_init(HWND hwnd) {
     int y;
-    int i;
     int margin;
     int field_w;
 
@@ -118,7 +109,6 @@ void ui_init(HWND hwnd) {
 
     g_app.font_ui = make_ui_font(12, FW_NORMAL);
     g_app.font_ui_bold = make_ui_font(12, FW_SEMIBOLD);
-    g_app.font_ui_big = make_ui_font(14, FW_SEMIBOLD);
 
     margin = ui_scale(MARGIN);
     field_w = ui_scale(FIELD_W);
@@ -135,21 +125,11 @@ void ui_init(HWND hwnd) {
     SetWindowSubclass(g_app.h_issue, issue_edit_proc, 0, 0);
     g_app.h_acc = create_edit(hwnd, IDC_ACC, 0);
     g_app.h_status = create_label(hwnd, L"Готово к печати", IDC_STATUS);
-
-    for (i = 0; i < 4; i++) {
-        wchar_t text[32];
-
-        _snwprintf(text, 32, L"+%ls", ACC_NAMES[i]);
-        text[31] = L'\0';
-        g_app.h_acc_btn[i] = create_button(hwnd, text, IDC_ACC_BASE + i);
-    }
-    for (i = 0; i < 3; i++) {
-        wchar_t text[32];
-
-        _snwprintf(text, 32, L"Печать x%d", i + 1);
-        text[31] = L'\0';
-        g_app.h_print_btn[i] = create_button(hwnd, text, IDC_PRINT_BASE + i);
-    }
+    g_app.h_hint = create_label(hwnd,
+                                L"Enter — печать этикетки\n"
+                                L"Tab / Shift+Tab — переход по полям\n"
+                                L"Shift+Enter в «Неисправности» — перенос строки",
+                                IDC_HINT);
 
     SendMessageW(g_app.h_issue, EM_SETLIMITTEXT, 512, 0);
     SendMessageW(g_app.h_model, EM_SETLIMITTEXT, 128, 0);
@@ -182,29 +162,10 @@ void ui_init(HWND hwnd) {
                ui_scale(LABEL_H), TRUE);
     y += ui_scale(LABEL_H + 6);
     MoveWindow(g_app.h_acc, margin, y, field_w, ui_scale(ROW_H), TRUE);
-    y += ui_scale(ROW_H + 8);
+    y += ui_scale(ROW_H + 10);
 
-    {
-        int gap = ui_scale(6);
-        int width = (field_w - gap * 3) / 4;
-
-        for (i = 0; i < 4; i++) {
-            MoveWindow(g_app.h_acc_btn[i], margin + i * (width + gap), y, width,
-                       ui_scale(ACC_BUTTON_H), TRUE);
-        }
-        y += ui_scale(ACC_BUTTON_H + 12);
-    }
-
-    {
-        int gap = ui_scale(10);
-        int width = (field_w - gap * 2) / 3;
-
-        for (i = 0; i < 3; i++) {
-            MoveWindow(g_app.h_print_btn[i], margin + i * (width + gap), y, width,
-                       ui_scale(BUTTON_H), TRUE);
-        }
-        y += ui_scale(BUTTON_H + 12);
-    }
+    MoveWindow(g_app.h_hint, margin, y, field_w, ui_scale(HINT_H), TRUE);
+    y += ui_scale(HINT_H + 6);
 
     MoveWindow(g_app.h_status, margin, y, field_w, ui_scale(STATUS_H), TRUE);
 
@@ -213,9 +174,6 @@ void ui_init(HWND hwnd) {
         apply_ui_font(control);
     }
     SendMessageW(g_app.h_printer, WM_SETFONT, (WPARAM)g_app.font_ui, TRUE);
-    for (i = 0; i < 3; i++) {
-        SendMessageW(g_app.h_print_btn[i], WM_SETFONT, (WPARAM)g_app.font_ui_big, TRUE);
-    }
 
     SetFocus(g_app.h_phone);
 }
@@ -229,9 +187,6 @@ void ui_set_status(const wchar_t *text, int kind) {
 
 void ui_set_busy(BOOL busy) {
     g_app.busy = busy;
-    for (int i = 0; i < 3; i++) {
-        EnableWindow(g_app.h_print_btn[i], !busy);
-    }
     EnableWindow(g_app.h_printer, !busy);
 }
 
