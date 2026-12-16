@@ -40,7 +40,7 @@ static wchar_t g_last_error[512];
 static wchar_t g_last_ok[512];
 
 static const wchar_t *DEMO_PHONE = L"+7 (999) 123-45-67";
-static const wchar_t *DEMO_OPERATOR = L"Иван Иванов";
+static const wchar_t *DEMO_CLIENT = L"Иван Иванов";
 static const wchar_t *DEMO_TIME = L"14:30 15.05.2024";
 static const wchar_t *DEMO_DESCRIPTION =
     L"Ноутбук не включается. При нажатии на кнопку питания мигает индикатор 3 раза. "
@@ -52,6 +52,7 @@ typedef struct {
     wchar_t printer[PRINTER_NAME_MAX];
     wchar_t config[MAX_PATH];
     wchar_t phone[64];
+    wchar_t client[256];
     wchar_t model[256];
     wchar_t issue[1024];
     wchar_t acc[256];
@@ -67,7 +68,7 @@ typedef struct {
 typedef struct {
     wchar_t printer[PRINTER_NAME_MAX];
     wchar_t phone[64];
-    wchar_t operator_name[64];
+    wchar_t client_name[256];
     wchar_t time_str[64];
     wchar_t description[2048];
     LabelData data;
@@ -121,7 +122,7 @@ static void print_help(void) {
     console_line(L"  labeler.exe --preview файл.bmp     отрисовать этикетку в BMP без принтера");
     console_line(L"  labeler.exe --printer \"Имя\"        выбрать принтер (локальное имя)");
     console_line(L"  labeler.exe --config путь.ini      другой файл настроек");
-    console_line(L"  labeler.exe --phone 89991234567 --model \"Lenovo\" --issue \"Не включается\"");
+    console_line(L"  labeler.exe --phone 89991234567 --client \"Иван\" --model \"Lenovo\" --issue \"Не включается\"");
     console_line(L"  labeler.exe --accessories \"БП\"     комплектация для --preview/--print-test");
     console_line(L"  labeler.exe --dpi 203              DPI для --preview (по умолчанию 203)");
     console_line(L"  labeler.exe --hidden               запустить свёрнутым в трей (для автозагрузки)");
@@ -129,6 +130,7 @@ static void print_help(void) {
     console_line(L"  labeler.exe --remove-autostart     убрать автозагрузку");
     console_line(L"");
     console_line(L"Горячая клавиша — [hotkey] combo в labeler.ini (по умолчанию win+`).");
+    console_line(L"Принтер — [printer] name в labeler.ini; без него берётся принтер по умолчанию.");
     console_line(L"");
     console_line(L"В окне: Tab/Shift+Tab — переход по полям, Enter — печать этикетки,");
     console_line(L"Shift+Enter в «Неисправности» — перенос строки.");
@@ -163,6 +165,8 @@ static void parse_args(Args *args) {
             wstr_copy(args->config, MAX_PATH, argv[++i]);
         } else if (wcscmp(arg, L"--phone") == 0 && i + 1 < argc) {
             wstr_copy(args->phone, 64, argv[++i]);
+        } else if (wcscmp(arg, L"--client") == 0 && i + 1 < argc) {
+            wstr_copy(args->client, 256, argv[++i]);
         } else if (wcscmp(arg, L"--model") == 0 && i + 1 < argc) {
             wstr_copy(args->model, 256, argv[++i]);
         } else if (wcscmp(arg, L"--issue") == 0 && i + 1 < argc) {
@@ -229,22 +233,40 @@ static void fill_demo_job(const Args *args, PrintJob *job, int for_print) {
         wstr_copy(job->description, 2048, DEMO_DESCRIPTION);
     }
 
+    if (args->client[0] != L'\0') {
+        wstr_copy(job->client_name, 256, args->client);
+    } else {
+        wstr_copy(job->client_name, 256, DEMO_CLIENT);
+    }
+    wstr_trim(job->client_name);
+
     if (for_print) {
-        wstr_copy(job->operator_name, 64, L"WEB");
         now_string(job->time_str, 64);
     } else {
-        wstr_copy(job->operator_name, 64, DEMO_OPERATOR);
         wstr_copy(job->time_str, 64, DEMO_TIME);
     }
 
     job->data.phone = job->phone;
-    job->data.operator_name = job->operator_name;
+    job->data.client_name = job->client_name;
     job->data.time_str = job->time_str;
     job->data.description = job->description;
     job->copies = 1;
 }
 
 /* ---------- печать ---------- */
+
+/* Принтер задаётся в labeler.ini ([printer] name). Если там пусто —
+ * берём принтер по умолчанию из Windows. */
+static int resolve_printer(wchar_t *out, int cch) {
+    if (out == NULL || cch <= 0) {
+        return 0;
+    }
+    if (g_app.cfg.printer[0] != L'\0') {
+        wstr_copy(out, (size_t)cch, g_app.cfg.printer);
+        return 1;
+    }
+    return printer_default(out, cch);
+}
 
 static unsigned __stdcall print_worker(void *param) {
     PrintJob *job = (PrintJob *)param;
@@ -265,6 +287,7 @@ static unsigned __stdcall print_worker(void *param) {
 
 static void start_print(void) {
     wchar_t phone[64];
+    wchar_t client[256];
     wchar_t model[256];
     wchar_t issue[1024];
     wchar_t acc[256];
@@ -278,6 +301,9 @@ static void start_print(void) {
         SetFocus(g_app.h_phone);
         return;
     }
+
+    GetWindowTextW(g_app.h_client, client, 256);
+    wstr_trim(client);
 
     GetWindowTextW(g_app.h_model, model, 256);
     wstr_trim(model);
@@ -299,9 +325,8 @@ static void start_print(void) {
     GetWindowTextW(g_app.h_acc, acc, 256);
     wstr_trim(acc);
 
-    if (!ui_current_printer(printer, PRINTER_NAME_MAX)) {
-        ui_set_status(L"Принтер не выбран", STATUS_KIND_ERROR);
-        SetFocus(g_app.h_printer);
+    if (!resolve_printer(printer, PRINTER_NAME_MAX)) {
+        ui_set_status(L"Принтер не задан: [printer] name в labeler.ini", STATUS_KIND_ERROR);
         return;
     }
 
@@ -314,10 +339,10 @@ static void start_print(void) {
     wstr_copy(job->printer, PRINTER_NAME_MAX, printer);
     phone_format(phone, job->phone, 64);
     build_description(model, issue, acc, job->description, 2048);
-    wstr_copy(job->operator_name, 64, L"WEB");
+    wstr_copy(job->client_name, 256, client);
     now_string(job->time_str, 64);
     job->data.phone = job->phone;
-    job->data.operator_name = job->operator_name;
+    job->data.client_name = job->client_name;
     job->data.time_str = job->time_str;
     job->data.description = job->description;
     job->copies = 1;
@@ -494,7 +519,6 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
     case WM_COMMAND: {
         int id = LOWORD(wp);
-        int code = HIWORD(wp);
 
         if (id == IDM_TRAY_SHOW) {
             show_app_window(hwnd);
@@ -508,23 +532,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         /* Enter и Ctrl+Enter приходят сюда акселератором как IDOK: печатаем
          * одну этикетку из любого поля. */
         if (id == IDOK) {
-            HWND focus = GetFocus();
-
-            /* Открытый список принтеров: Enter выбирает пункт, а не печатает. */
-            if (focus == g_app.h_printer &&
-                SendMessageW(g_app.h_printer, CB_GETDROPPEDSTATE, 0, 0)) {
-                SendMessageW(g_app.h_printer, WM_KEYDOWN, VK_RETURN, 0);
-                SendMessageW(g_app.h_printer, WM_KEYUP, VK_RETURN, 0);
-                return 0;
-            }
             if (!g_app.busy) {
                 start_print();
             }
-            return 0;
-        }
-
-        if (id == IDC_PRINTER && code == CBN_SELCHANGE) {
-            ui_save_printer_choice();
             return 0;
         }
         break;
@@ -673,8 +683,21 @@ static int run_gui(HINSTANCE inst, int show) {
         return 1;
     }
 
-    ui_fill_printers();
-    ui_apply_saved_printer();
+    /* Принтер в окне не выбирается: он берётся из labeler.ini. Показываем
+     * оператору, куда пойдёт печать. */
+    {
+        wchar_t printer[PRINTER_NAME_MAX];
+
+        if (resolve_printer(printer, PRINTER_NAME_MAX)) {
+            wchar_t text[PRINTER_NAME_MAX + 32];
+
+            _snwprintf(text, PRINTER_NAME_MAX + 32, L"Готово. Принтер: «%ls»", printer);
+            text[PRINTER_NAME_MAX + 31] = L'\0';
+            ui_set_status(text, STATUS_KIND_IDLE);
+        } else {
+            ui_set_status(L"Принтер не задан: [printer] name в labeler.ini", STATUS_KIND_ERROR);
+        }
+    }
 
     g_start_hidden = (show == SW_HIDE);
     g_taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
@@ -792,9 +815,8 @@ static int run_cli(const Args *args) {
         wchar_t error[512];
 
         fill_demo_job(args, &job, 1);
-        wstr_copy(printer, PRINTER_NAME_MAX, g_app.cfg.printer);
-        if (printer[0] == L'\0' && !printer_default(printer, PRINTER_NAME_MAX)) {
-            console_line(L"Ошибка: не удалось определить принтер по умолчанию");
+        if (!resolve_printer(printer, PRINTER_NAME_MAX)) {
+            console_line(L"Ошибка: принтер не задан в labeler.ini и не найден по умолчанию");
             return 1;
         }
         error[0] = L'\0';

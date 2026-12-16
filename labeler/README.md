@@ -12,12 +12,32 @@ Python-режим остаётся как есть — это отдельный
 
 ## Сборка
 
-Нужен MinGW-w64 (`pacman -S mingw-w64-gcc` на Arch, либо MSYS2 на Windows).
+Нужен MinGW-w64 с `x86_64-w64-mingw32-gcc` и `windres`:
+
+- **Windows**: готовый WinLibs MinGW-w64 (x86_64, UCRT, POSIX threads, SEH) —
+  <https://winlibs.com/> (архив распаковать, например, в `C:\Tools\mingw64`);
+  либо MSYS2: `pacman -S mingw-w64-gcc`.
+- **Linux**: `pacman -S mingw-w64-gcc` на Arch или пакет
+  `gcc-mingw-w64-x86-64` в Debian/Ubuntu.
+
+На рабочем ПК компилятор уже лежит в `C:\Tools\mingw64`. Если `bin` не в
+`PATH`, добавьте его перед сборкой (PowerShell):
+
+```powershell
+$env:PATH = "C:\Tools\mingw64\bin;$env:PATH"
+& "C:\Program Files\Git\bin\bash.exe" labeler/build.sh
+```
+
+Либо из Git Bash / Linux:
 
 ```bash
 ./labeler/build.sh          # → labeler/labeler.exe
 ./labeler/build.sh clean    # удалить артефакты
 ```
+
+Проверить компилятор: `x86_64-w64-mingw32-gcc --version`. Предупреждение
+линкера `.rsrc merge failure: multiple non-default manifests` при сборке
+ожидаемо — exe собирается корректно с нашим манифестом.
 
 Сборка кросс-компилятором с Linux даёт рабочий exe для Windows x64.
 
@@ -28,15 +48,25 @@ labeler.exe                      открыть окно
 labeler.exe --print-test         тестовая этикетка на принтер по умолчанию
 labeler.exe --preview out.bmp    отрисовать этикетку в BMP без принтера
 labeler.exe --printer "TSC TE200"
-labeler.exe --phone 89991234567 --model "Lenovo IdeaPad 5" --issue "Не включается"
+labeler.exe --phone 89991234567 --client "Иван" --model "Lenovo IdeaPad 5" --issue "Не включается"
 labeler.exe --dpi 203            DPI для --preview
 labeler.exe --hidden             запустить свёрнутым в трей (режим автозагрузки)
 labeler.exe --install-autostart  прописать себя в HKCU\...\Run с --hidden
 labeler.exe --remove-autostart   убрать из автозагрузки
 ```
 
-Принтер выбирается в окне из списка локальных и запоминается в `labeler.ini`
-рядом с exe. Если файла нет — берётся принтер по умолчанию.
+Принтер в окне не выбирается: он берётся из `labeler.ini` рядом с exe. Если
+файла или ключа нет — используется принтер по умолчанию из Windows. Имя
+принтера показывается в строке статуса окна. Переопределить для одного запуска
+или `--print-test` можно через `--printer "Имя"`.
+
+```ini
+[printer]
+name=Мой принтер
+
+[hotkey]
+combo=win+`
+```
 
 ## Клавиатура
 
@@ -46,10 +76,10 @@ labeler.exe --remove-autostart   убрать из автозагрузки
 Tab / Shift+Tab   следующее / предыдущее поле
 Enter             печать одной этикетки из любого поля
 Shift+Enter       перенос строки в «Характере неисправности»
-Alt+Down          открыть список принтеров
 ```
 
-Порядок Tab: принтер → телефон → модель → неисправность → комплектация → принтер.
+Порядок Tab: телефон → имя клиента → модель → неисправность →
+комплектация.
 Кнопок в окне нет; те же подсказки выведены под полями, над строкой статуса.
 
 ## Горячая клавиша и трей

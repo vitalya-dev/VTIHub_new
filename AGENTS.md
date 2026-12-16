@@ -114,10 +114,18 @@ labeler.exe --list-printers              # локальные принтеры, 
 labeler.exe --preview out.bmp            # рендер этикетки в BMP без принтера
 ```
 
+- Сборка требует MinGW-w64 (`x86_64-w64-mingw32-gcc` + `windres`): WinLibs
+  MinGW-w64 с <https://winlibs.com/> (x86_64, UCRT, POSIX threads, SEH) или
+  MSYS2 (`pacman -S mingw-w64-gcc`). На рабочем ПК уже распакован в
+  `C:\Tools\mingw64`. Если `bin` не в `PATH`, перед запуском `build.sh`:
+  `$env:PATH = "C:\Tools\mingw64\bin;$env:PATH"` и запускать через Git Bash
+  (`& "C:\Program Files\Git\bin\bash.exe" labeler/build.sh`). Предупреждение
+  линкера `.rsrc merge failure: multiple non-default manifests` — норма.
 - Печать идёт напрямую через GDI: `DEVMODE` с `DMPAPER_USER` 57×40 мм, `StartDoc` →
   `StartPage` → `label_draw` → `EndPage` → `EndDoc`. Ни PDF, ни внешних программ.
-- Принтер выбирается в окне из локальных и запоминается в `labeler.ini` рядом с exe.
-  Если файла нет — берётся принтер по умолчанию.
+- Принтер в окне не выбирается: имя берётся из `[printer] name` в `labeler.ini` рядом с exe.
+  Если ключа нет — принтер по умолчанию из Windows. Имя показывается в строке статуса окна;
+  для разового запуска/`--print-test` его переопределяет `--printer`.
 - Управление с клавиатуры: `Tab`/`Shift+Tab` — поля, `Enter` — печать одной этикетки,
   `Shift+Enter` в «Неисправности» — перенос строки. Кнопок в окне нет: подсказки
   выведены статиком `IDC_HINT` под полями. `Enter` и `Ctrl+Enter` заданы акселераторами как

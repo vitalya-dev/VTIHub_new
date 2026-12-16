@@ -4,13 +4,13 @@
 
 #include "config.h"
 
-#define IDC_PRINTER 1001
 #define IDC_PHONE 1002
 #define IDC_MODEL 1003
 #define IDC_ISSUE 1004
 #define IDC_ACC 1005
 #define IDC_STATUS 1006
 #define IDC_HINT 1007
+#define IDC_CLIENT 1008
 #define IDC_LABEL_BASE 1030 /* 1030.. */
 
 #define WM_APP_PRINT_DONE (WM_APP + 1)
@@ -26,8 +26,8 @@ enum {
 typedef struct {
     HINSTANCE inst;
     HWND hwnd;
-    HWND h_printer;
     HWND h_phone;
+    HWND h_client;
     HWND h_model;
     HWND h_issue;
     HWND h_acc;
@@ -48,9 +48,5 @@ void ui_init(HWND hwnd);
 int ui_scale(int value);
 int ui_client_width(void);
 int ui_client_height(void);
-void ui_fill_printers(void);
-void ui_apply_saved_printer(void);
 void ui_set_status(const wchar_t *text, int kind);
 void ui_set_busy(BOOL busy);
-void ui_save_printer_choice(void);
-int ui_current_printer(wchar_t *out, int cch);

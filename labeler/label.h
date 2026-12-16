@@ -8,7 +8,7 @@
 
 typedef struct {
     const wchar_t *phone;
-    const wchar_t *operator_name;
+    const wchar_t *client_name;
     const wchar_t *time_str;
     const wchar_t *description;
 } LabelData;

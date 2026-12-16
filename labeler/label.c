@@ -186,6 +186,35 @@ static void draw_prefixed(HDC dc, HFONT bold, HFONT regular, int x, int y,
     draw_text(dc, regular, x + prefix_width, y, value);
 }
 
+/* Как draw_prefixed, но значение обрезается по ширине строки с многоточием. */
+static void draw_prefixed_fit(HDC dc, HFONT bold, HFONT regular, int x, int y, int right,
+                              const wchar_t *prefix, const wchar_t *value) {
+    int prefix_width = text_width(dc, bold, prefix, (int)wcslen(prefix));
+    int avail = right - (x + prefix_width);
+    wchar_t buffer[256];
+    const wchar_t ellipsis = L'\u2026';
+    int len;
+
+    draw_text(dc, bold, x, y, prefix);
+    if (value == NULL) {
+        return;
+    }
+    wstr_copy(buffer, sizeof(buffer) / sizeof(buffer[0]), value);
+    len = (int)wcslen(buffer);
+
+    if (text_width(dc, regular, buffer, len) > avail) {
+        int ellipsis_width = text_width(dc, regular, &ellipsis, 1);
+
+        while (len > 0 && text_width(dc, regular, buffer, len) + ellipsis_width > avail) {
+            len--;
+        }
+        buffer[len] = ellipsis;
+        buffer[len + 1] = L'\0';
+        len++;
+    }
+    draw_text_len(dc, regular, x + prefix_width, y, buffer, len);
+}
+
 static void draw_description(HDC dc, const wchar_t *description, int dpi) {
     static const double sizes[] = {10.5, 9.0};
     static const wchar_t *prefix = L"Описание: ";
@@ -445,8 +474,12 @@ void label_draw(HDC dc, const LabelData *data, int dpi) {
                 mm_to_px(PHONE_SPACE_AFTER_MM, dpi);
         int step = pt_to_px(INFO_LEADING_PT, dpi);
 
-        draw_prefixed(dc, info_bold, info, body_left, y + text_offset(SMALL_PT, dpi),
-                      L"Принял(а): ", data->operator_name);
+        const wchar_t *client = (data->client_name != NULL && data->client_name[0] != L'\0')
+                                    ? data->client_name
+                                    : L"\u2014";
+
+        draw_prefixed_fit(dc, info_bold, info, body_left, y + text_offset(SMALL_PT, dpi),
+                          mm_to_px(LABEL_W_MM - BODY_PAD_X_MM, dpi), L"Клиент: ", client);
         y += step;
         draw_prefixed(dc, info_bold, info, body_left, y + text_offset(SMALL_PT, dpi),
                       L"Время: ", data->time_str);
