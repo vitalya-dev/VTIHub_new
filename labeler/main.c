@@ -21,6 +21,7 @@
 
 #define HOTKEY_ID 1
 #define WM_APP_TRAY (WM_APP + 2)
+#define WM_APP_SHOW (WM_APP + 3)
 #define IDM_TRAY_SHOW 2001
 #define IDM_TRAY_EXIT 2002
 
@@ -129,7 +130,7 @@ static void print_help(void) {
     console_line(L"  labeler.exe --install-autostart    прописать автозагрузку с --hidden");
     console_line(L"  labeler.exe --remove-autostart     убрать автозагрузку");
     console_line(L"");
-    console_line(L"Горячая клавиша — [hotkey] combo в labeler.ini (по умолчанию win+`).");
+    console_line(L"Горячая клавиша — [hotkey] combo в labeler.ini (по умолчанию ` — показать/спрятать).");
     console_line(L"Принтер — [printer] name в labeler.ini; без него берётся принтер по умолчанию.");
     console_line(L"");
     console_line(L"В окне: Tab/Shift+Tab — переход по полям, Enter — печать этикетки,");
@@ -396,7 +397,7 @@ static UINT key_from_name(const wchar_t *name) {
     return 0;
 }
 
-/* Разбирает "win+`", "ctrl+alt+l", "none". 0 — клавиша отключена или строка кривая. */
+/* Разбирает "`", "win+`", "ctrl+alt+l", "none". 0 — клавиша отключена или строка кривая. */
 static int parse_hotkey(const wchar_t *text, UINT *mods, UINT *vk) {
     wchar_t buffer[64];
     wchar_t *context = NULL;
@@ -430,8 +431,9 @@ static int parse_hotkey(const wchar_t *text, UINT *mods, UINT *vk) {
         token = wcstok(NULL, L"+", &context);
     }
 
-    /* Без модификатора горячая клавиша перехватила бы обычное нажатие. */
-    if (key == 0 || m == 0) {
+    /* Клавиша без модификатора разрешена: одиночный ` перехватывается системно,
+     * поэтому в других программах этот символ набрать не получится. */
+    if (key == 0) {
         return 0;
     }
     *mods = m;
@@ -483,6 +485,24 @@ static void tray_remove(void) {
     }
 }
 
+/* Прячет окно в трей. Иконку добавляем при первом скрытии, иначе окно
+ * пропало бы бесследно: горячая клавиша работает, а найти программу негде. */
+static void hide_app_window(HWND hwnd) {
+    if (!g_tray_added) {
+        tray_add(hwnd);
+    }
+    ShowWindow(hwnd, SW_HIDE);
+}
+
+/* Горячая клавиша — переключатель: окно на экране → в трей, иначе → на экран. */
+static void toggle_app_window(HWND hwnd) {
+    if (IsWindowVisible(hwnd)) {
+        hide_app_window(hwnd);
+    } else {
+        show_app_window(hwnd);
+    }
+}
+
 static void tray_menu(HWND hwnd) {
     POINT pt;
     HMENU menu = CreatePopupMenu();
@@ -506,7 +526,8 @@ static void tray_menu(HWND hwnd) {
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     /* Explorer перезапустился — иконку в трее надо добавить заново. */
     if (g_taskbar_created != 0 && msg == g_taskbar_created) {
-        if (g_start_hidden) {
+        if (g_tray_added) {
+            g_tray_added = FALSE;
             tray_add(hwnd);
         }
         return 0;
@@ -583,8 +604,12 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
     case WM_HOTKEY:
         if (wp == HOTKEY_ID) {
-            show_app_window(hwnd);
+            toggle_app_window(hwnd);
         }
+        return 0;
+
+    case WM_APP_SHOW:
+        show_app_window(hwnd);
         return 0;
 
     case WM_APP_TRAY:
@@ -596,10 +621,11 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
 
     case WM_CLOSE:
-        /* Запущенный с --hidden живёт в трее: крестик прячет, выходит только
-         * через меню трея, иначе горячая клавиша перестала бы работать. */
-        if (g_start_hidden) {
-            ShowWindow(hwnd, SW_HIDE);
+        /* Запущенный с --hidden (или уже побывавший в трее) живёт в трее:
+         * крестик прячет, выходит только через меню трея, иначе горячая
+         * клавиша перестала бы работать. */
+        if (g_start_hidden || g_tray_added) {
+            hide_app_window(hwnd);
             return 0;
         }
         break;
@@ -646,7 +672,9 @@ static int run_gui(HINSTANCE inst, int show) {
         HWND existing = FindWindowW(WINDOW_CLASS, NULL);
 
         if (existing != NULL) {
-            PostMessageW(existing, WM_HOTKEY, HOTKEY_ID, 0);
+            /* Повторный запуск показывает окно, а не переключает его: иначе
+             * клик по ярлыку при видимой форме прятал бы её. */
+            PostMessageW(existing, WM_APP_SHOW, 0, 0);
         }
         CloseHandle(mutex);
         if (hotkeys != NULL) {
@@ -706,7 +734,8 @@ static int run_gui(HINSTANCE inst, int show) {
     }
 
     if (parse_hotkey(g_app.cfg.hotkey, &mods, &vk)) {
-        if (!RegisterHotKey(hwnd, HOTKEY_ID, mods, vk)) {
+        /* MOD_NOREPEAT: удержание клавиши не должно дёргать окно туда-сюда. */
+        if (!RegisterHotKey(hwnd, HOTKEY_ID, mods | MOD_NOREPEAT, vk)) {
             wchar_t text[600];
 
             _snwprintf(text, 600, L"Горячая клавиша %ls занята другой программой",

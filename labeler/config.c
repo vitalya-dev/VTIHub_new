@@ -8,7 +8,7 @@
 #define INI_KEY L"name"
 #define INI_HOTKEY_SECTION L"hotkey"
 #define INI_HOTKEY_KEY L"combo"
-#define DEFAULT_HOTKEY L"win+`"
+#define DEFAULT_HOTKEY L"`"
 
 void config_default_path(wchar_t *out, int cch) {
     wchar_t exe[MAX_PATH];
