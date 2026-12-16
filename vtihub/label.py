@@ -49,7 +49,9 @@ LABEL_WIDTH = 57 * mm
 LABEL_HEIGHT = 40 * mm
 HEADER_HEIGHT = 14 * mm
 HEADER_BOTTOM = LABEL_HEIGHT - HEADER_HEIGHT
-QR_SIZE = 13 * mm
+# 11 мм и центрирование в шапке: при 13 мм QR стоял в 0.5 мм от верхнего края
+# и на печати обрезался.
+QR_SIZE = 11 * mm
 QR_LEFT = 1.5 * mm
 QR_BOTTOM = HEADER_BOTTOM + (HEADER_HEIGHT - QR_SIZE) / 2
 HEADER_TEXT_X = 15 * mm

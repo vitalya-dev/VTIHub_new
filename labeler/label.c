@@ -14,9 +14,11 @@ wchar_t g_label_font_family[LF_FACESIZE] = L"Terminus (TTF)";
 #define LABEL_W_MM 57.0
 #define LABEL_H_MM 40.0
 #define HEADER_H_MM 14.0
-#define QR_SIZE_MM 13.0
+#define QR_SIZE_MM 11.0
 #define QR_LEFT_MM 1.5
-#define QR_TOP_MM 0.5
+/* QR по центру шапки: сверху и снизу одинаковый отступ. При 13 мм код
+ * прижимался к краю на 0.5 мм и на печати обрезался сверху. */
+#define QR_TOP_MM ((HEADER_H_MM - QR_SIZE_MM) / 2.0)
 #define HEADER_TEXT_X_MM 15.0
 #define HEADER_PAD_MM 1.0
 #define BODY_PAD_X_MM 2.0
@@ -25,6 +27,9 @@ wchar_t g_label_font_family[LF_FACESIZE] = L"Terminus (TTF)";
 
 /* --- Кегли и интерлиньяж, pt. Источник: vtihub/label.py --- */
 #define TITLE_PT 12.0
+/* Адрес и телефон в шапке: 9 pt Terminus шире поля шапки, «Керчь» уезжала
+ * за правый край. 7.5 pt укладывается с запасом. */
+#define HEADER_TEXT_PT 7.5
 #define SMALL_PT 9.0
 #define PHONE_PT 15.0
 #define PHONE_LEADING_PT 18.0
@@ -103,6 +108,33 @@ static void draw_text_len(HDC dc, HFONT font, int x, int y, const wchar_t *text,
 
 static void draw_text(HDC dc, HFONT font, int x, int y, const wchar_t *text) {
     draw_text_len(dc, font, x, y, text, (int)wcslen(text));
+}
+
+/* Как draw_text, но с обрезкой по правой границе и многоточием: текст не
+ * должен вылезать за край этикетки. */
+static void draw_text_fit(HDC dc, HFONT font, int x, int y, int right,
+                          const wchar_t *text) {
+    wchar_t buffer[256];
+    const wchar_t ellipsis = L'\u2026';
+    int avail = right - x;
+    int len;
+
+    if (text == NULL) {
+        return;
+    }
+    wstr_copy(buffer, sizeof(buffer) / sizeof(buffer[0]), text);
+    len = (int)wcslen(buffer);
+    if (text_width(dc, font, buffer, len) > avail) {
+        int ellipsis_width = text_width(dc, font, &ellipsis, 1);
+
+        while (len > 0 && text_width(dc, font, buffer, len) + ellipsis_width > avail) {
+            len--;
+        }
+        buffer[len] = ellipsis;
+        buffer[len + 1] = L'\0';
+        len++;
+    }
+    draw_text_len(dc, font, x, y, buffer, len);
 }
 
 typedef struct {
@@ -393,12 +425,14 @@ void label_draw(HDC dc, const LabelData *data, int dpi) {
     int width = mm_to_px(LABEL_W_MM, dpi);
     int height = mm_to_px(LABEL_H_MM, dpi);
     int header_x = mm_to_px(HEADER_TEXT_X_MM + HEADER_PAD_MM, dpi);
+    int header_right = mm_to_px(LABEL_W_MM - HEADER_PAD_MM, dpi);
     int header_y = mm_to_px(HEADER_PAD_MM, dpi);
     int body_top = mm_to_px(BODY_TOP_MM, dpi);
     int body_left = mm_to_px(BODY_PAD_X_MM, dpi);
     int separator_y = mm_to_px(HEADER_H_MM, dpi);
     int separator_h;
     HFONT title;
+    HFONT header_text;
     HFONT small;
     HFONT phone;
     HFONT info_bold;
@@ -428,6 +462,7 @@ void label_draw(HDC dc, const LabelData *data, int dpi) {
     SetTextColor(dc, RGB(0, 0, 0));
 
     title = make_font(TITLE_PT, 1, dpi);
+    header_text = make_font(HEADER_TEXT_PT, 0, dpi);
     small = make_font(SMALL_PT, 0, dpi);
     phone = make_font(PHONE_PT, 1, dpi);
     info_bold = make_font(SMALL_PT, 1, dpi);
@@ -437,11 +472,11 @@ void label_draw(HDC dc, const LabelData *data, int dpi) {
     draw_text(dc, title, header_x, header_y + text_offset(TITLE_PT, dpi),
               L"ООО \u00ABВТИ\u00BB");
     header_y += pt_to_px(TITLE_PT, dpi);
-    draw_text(dc, small, header_x, header_y + text_offset(SMALL_PT, dpi),
-              L"ул Советская 26, г. Керчь");
-    header_y += pt_to_px(SMALL_PT, dpi);
-    draw_text(dc, small, header_x, header_y + text_offset(SMALL_PT, dpi),
-              L"8 (978) 762-89-67");
+    draw_text_fit(dc, header_text, header_x, header_y + text_offset(HEADER_TEXT_PT, dpi),
+                  header_right, L"ул Советская 26, г. Керчь");
+    header_y += pt_to_px(HEADER_TEXT_PT, dpi);
+    draw_text_fit(dc, header_text, header_x, header_y + text_offset(HEADER_TEXT_PT, dpi),
+                  header_right, L"8 (978) 762-89-67");
 
     /* Разделитель шапки. */
     separator_h = pt_to_px(0.5, dpi);
@@ -488,6 +523,7 @@ void label_draw(HDC dc, const LabelData *data, int dpi) {
     draw_description(dc, data->description, dpi);
 
     DeleteObject(title);
+    DeleteObject(header_text);
     DeleteObject(small);
     DeleteObject(phone);
     DeleteObject(info_bold);
