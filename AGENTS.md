@@ -138,6 +138,8 @@ labeler.exe --preview out.bmp            # рендер этикетки в BMP 
   показывает окно первого экземпляра (мьютекс `Local\VTIHubLabelerInstance`).
 - `--preview` — единственный способ проверить вёрстку без принтера; на Linux
   запускается через Wine: `WINEPREFIX=... wine labeler.exe --preview out.bmp`.
+- Рабочая копия `labeler.exe` лежит на `priemka` (`C:\Users\Admin\Desktop\labeler.exe`);
+  после каждой новой фичи в labeler пересобрать и перезалить туда (см. «Деплой»).
 
 ## Настройка рабочей машины (Windows)
 
@@ -301,6 +303,8 @@ node --check web/offline.js
 - **Бот**: запускается задачей планировщика (`3`, ConEmu) на рабочей машине с Windows (для печати нужен SumatraPDF, fallback — PDFXCview). После `git pull` — перезапуск задачи (см. п. 5).
 - **Печать**: принтер TSC/Xprinter расшарен по Samba (`\\server\printer`). Нужен SumatraPDF, его путь берётся из `VTIHUB_SUMATRA_PATH` или стандартных папок; при отсутствии используется PDFXCview. В драйвере принтера один раз выставить бумагу 57×40 мм, масштаб 100% (Actual size) и зазор ролика (обычно 2 мм).
 - **labeler.exe**: собирается `./labeler/build.sh`, на рабочий ПК копируется один файл. Печатает на локальный принтер напрямую через GDI, Python и SumatraPDF не нужны. Настройки — `labeler.ini` рядом с exe.
+  - **Рабочая копия живёт на `priemka`**: `C:\Users\Admin\Desktop\labeler.exe` (по сети — `\\priemka\Users\Admin\Desktop\labeler.exe`, по SSH — `Admin@priemka`), рядом `labeler.ini`. Именно этот exe печатает этикетки.
+  - **После каждой новой фичи в labeler — пересобрать `./labeler/build.sh` и перезалить `labeler/labeler.exe` на `priemka`.** Без перезаливки на рабочем месте останется старая версия. Если labeler запущен (висит в трее) — сначала закрыть его: `ssh Admin@priemka "taskkill /IM labeler.exe /F"`, потом `Copy-Item labeler\labeler.exe \\priemka\Users\Admin\Desktop\labeler.exe -Force`.
 - **Heartbeat** раз в 60 секунд пингует `VTIHUB_HEARTBEAT_URL`; статус-индикатор в Web App читает `WORKER_URL` (константа в `web/ticket_app.js` и URL воркера в `.env` должны указывать на один воркер).
 
 ## Типовые проблемы
