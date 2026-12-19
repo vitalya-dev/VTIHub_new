@@ -22,11 +22,14 @@ async def _process_batch(
     bot: Bot,
     cache_dir: Path,
     channel_id: str,
+    labeler_path: str = "",
 ) -> int:
     """Process a batch and return the highest successfully handled case id."""
     max_id = last_known_id
     for case_row in cases:
-        await process_and_send_db_case(case_row, bot, cache_dir, channel_id)
+        await process_and_send_db_case(
+            case_row, bot, cache_dir, channel_id, labeler_path=labeler_path
+        )
         if case_row["primkey_case"] > max_id:
             max_id = case_row["primkey_case"]
     return max_id
@@ -39,6 +42,7 @@ async def monitor_database(
     state_dir: Path,
     secret: str,
     channel_id: str = "",
+    labeler_path: str = "",
 ) -> None:
     """Poll the SQLite file and publish every new case."""
     if not os.path.exists(db_path):
@@ -63,7 +67,9 @@ async def monitor_database(
     initial_cases = await asyncio.to_thread(db.get_new_cases_from_db, db_path, last_known_id)
     if initial_cases:
         logger.info("Найдено %s пропущенных заявок! Начинаем обработку.", len(initial_cases))
-        new_last_id = await _process_batch(initial_cases, last_known_id, bot, cache_dir, channel_id)
+        new_last_id = await _process_batch(
+            initial_cases, last_known_id, bot, cache_dir, channel_id, labeler_path
+        )
         if new_last_id > last_known_id:
             last_known_id = new_last_id
             state.save_last_known_id(id_storage_file_path, last_known_id, secret)
@@ -92,7 +98,9 @@ async def monitor_database(
                 logger.info("Изменения в БД есть, но новых заявок (с бóльшим ID) не найдено.")
                 continue
 
-            new_last_id = await _process_batch(new_cases, last_known_id, bot, cache_dir, channel_id)
+            new_last_id = await _process_batch(
+                new_cases, last_known_id, bot, cache_dir, channel_id, labeler_path
+            )
             if new_last_id > last_known_id:
                 last_known_id = new_last_id
                 state.save_last_known_id(id_storage_file_path, last_known_id, secret)

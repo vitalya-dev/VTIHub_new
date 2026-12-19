@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import sqlite3
@@ -12,11 +13,38 @@ from aiogram import Bot
 from aiogram.types import FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup
 
 from . import label
-
 from .formatting import escape_html, format_phone_number, get_phone_hashtag
-from .printing import LabelPayload, save_label_payload
+from .printing import LabelPayload, save_label_payload, write_tspl_job
 
 logger = logging.getLogger(__name__)
+
+
+async def prepare_ticket_document(
+    cache_dir: Path,
+    stem: str,
+    payload: LabelPayload,
+    labeler_path: str,
+) -> str | None:
+    """Сгенерировать файл заявки: TSPL-задание (.prn), а без labeler.exe — PDF."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    prn_path = os.path.join(cache_dir, f"{stem}.prn")
+    if await write_tspl_job(labeler_path, payload, prn_path):
+        return prn_path
+
+    pdf_path = os.path.join(cache_dir, f"{stem}.pdf")
+    logger.info("Генерация PDF для %s...", payload.operator_name)
+    result = await asyncio.to_thread(
+        label.create_label,
+        filename=pdf_path,
+        operator_name=payload.operator_name,
+        phone=payload.phone,
+        time_str=payload.time_str,
+        description=payload.description,
+    )
+    if not result or not os.path.exists(result):
+        return None
+    save_label_payload(result, payload)
+    return result
 
 
 def build_keyboard() -> InlineKeyboardMarkup:
@@ -120,12 +148,11 @@ async def process_and_send_db_case(
     bot: Bot,
     cache_dir: Path,
     channel_id: str = "",
+    labeler_path: str = "",
 ) -> None:
-    """Generate a PDF for a DB case and publish it to the channel (if configured)."""
+    """Generate a ticket file for a DB case and publish it to the channel (if configured)."""
     case_id = case_data["primkey_case"]
     logger.info("--- НАЧАЛО ОБРАБОТКИ ЗАЯВКИ ИЗ БД (ID: %s) ---", case_id)
-
-    cache_dir.mkdir(parents=True, exist_ok=True)
 
     operator_name = _db_operator_name(case_data)
     formatted_time = _db_formatted_time(case_data)
@@ -134,36 +161,22 @@ async def process_and_send_db_case(
     raw_phone_str = str(raw_phone_db) if raw_phone_db is not None else "N/A"
     formatted_phone = format_phone_number(raw_phone_str)
     description = _db_description(case_data)
-
-    unique_filename = os.path.join(
-        cache_dir, f"ticket_db_{case_id}_{datetime.now().strftime('%H%M%S')}.pdf"
-    )
-
-    logger.info("Генерация PDF для заявки из БД (ID: %s)...", case_id)
-    pdf_path = label.create_label(
-        filename=unique_filename,
-        operator_name=operator_name,
+    payload = LabelPayload(
         phone=formatted_phone,
+        operator_name=operator_name,
         time_str=formatted_time,
         description=description,
     )
 
-    if not pdf_path or not os.path.exists(pdf_path):
-        logger.error("❌ Ошибка: PDF для заявки из БД (ID: %s) не был создан.", case_id)
+    stem = f"ticket_db_{case_id}_{datetime.now().strftime('%H%M%S')}"
+    document_path = await prepare_ticket_document(cache_dir, stem, payload, labeler_path)
+
+    if not document_path:
+        logger.error("❌ Ошибка: файл для заявки из БД (ID: %s) не был создан.", case_id)
         return
 
-    save_label_payload(
-        pdf_path,
-        LabelPayload(
-            phone=formatted_phone,
-            operator_name=operator_name,
-            time_str=formatted_time,
-            description=description,
-        ),
-    )
-
     if not channel_id:
-        logger.info("PDF сгенерирован (%s), но channel_id не указан.", pdf_path)
+        logger.info("Файл заявки сгенерирован (%s), но channel_id не указан.", document_path)
         return
 
     caption = build_caption(
@@ -176,7 +189,9 @@ async def process_and_send_db_case(
     ) + "\n^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
 
     try:
-        await send_ticket(bot, channel_id, pdf_path, caption=caption, keyboard=build_keyboard())
+        await send_ticket(
+            bot, channel_id, document_path, caption=caption, keyboard=build_keyboard()
+        )
         logger.info("Успешно отправлено в канал %s (Заявка ID: %s)", channel_id, case_id)
     except Exception as e:
         logger.error("Ошибка при отправке в канал %s: %s", channel_id, e)

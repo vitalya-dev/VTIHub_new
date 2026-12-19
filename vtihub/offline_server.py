@@ -18,7 +18,13 @@ from aiohttp import web
 from . import label
 from .config import BASE_DIR, Settings
 from .formatting import format_phone_number
-from .printing import PRINT_LOCK, LabelPayload, PrintError, print_ticket
+from .printing import (
+    PRINT_LOCK,
+    LabelPayload,
+    PrintError,
+    has_labeler,
+    print_ticket,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -90,19 +96,21 @@ async def _handle_print(request: web.Request) -> web.StreamResponse:
 
     try:
         settings.cache_dir.mkdir(parents=True, exist_ok=True)
-        result = await asyncio.to_thread(
-            label.create_label,
-            filename=str(pdf_path),
-            operator_name=OFFLINE_OPERATOR_NAME,
-            phone=formatted_phone,
-            time_str=current_time,
-            description=description,
-        )
-        if not result or not os.path.exists(result):
-            logger.error("Оффлайн-печать: PDF не создан (%s).", pdf_path)
-            return _error("Не удалось создать PDF этикетки.", status=500)
+        if not has_labeler(settings.labeler_path):
+            # Без labeler.exe — прежний путь через PDF (SumatraPDF/PDFXCview).
+            result = await asyncio.to_thread(
+                label.create_label,
+                filename=str(pdf_path),
+                operator_name=OFFLINE_OPERATOR_NAME,
+                phone=formatted_phone,
+                time_str=current_time,
+                description=description,
+            )
+            if not result or not os.path.exists(result):
+                logger.error("Оффлайн-печать: PDF не создан (%s).", pdf_path)
+                return _error("Не удалось создать PDF этикетки.", status=500)
 
-        logger.info("Оффлайн-печать этикетки: %s x%s", pdf_path, copies)
+        logger.info("Оффлайн-печать этикетки: %s x%s", formatted_phone, copies)
         async with PRINT_LOCK:
             await print_ticket(
                 str(pdf_path),

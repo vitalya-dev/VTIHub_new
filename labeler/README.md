@@ -156,12 +156,15 @@ labeler.ico  иконка окна и exe
 
 ## Прямая печать бота (TSPL raw)
 
-Бот печатает этикетки тем же рендером `label_draw`, но без драйвера:
-`labeler.exe --tspl temp.prn --phone ... --client ... --time ... --description ... --copies N`
-рисует этикетку в 1-битную картинку 456×320 дот и пишет TSPL-задание
-(`SIZE 57 mm,40 mm`, `GAP 2 mm,0 mm`, `BITMAP ...`, `PRINT N,1`). Бот
-отправляет файл в очередь принтера через `winspool` (`StartDocPrinter` с
-datatype `RAW` → `WritePrinter`). Ни PDF, ни драйвера, ни SumatraPDF.
+Бот печатает этикетки тем же рендером `label_draw`, но без драйвера.
+При создании заявки бот вызывает
+`labeler.exe --tspl ticket_….prn --phone ... --client ... --time ... --description ...`
+— этикетка рисуется в 1-битную картинку 456×320 дот и пишется TSPL-задание
+(`SIZE 57 mm,40 mm`, `GAP 2 mm,0 mm`, `BITMAP ...`, `PRINT 1,1`), которое
+прикрепляется к сообщению документом `.prn`. По кнопке `🖨️ xN` бот
+скачивает файл из Telegram, меняет хвост на `PRINT N,1` и отправляет байты
+в очередь принтера через `winspool` (`StartDocPrinter` с datatype `RAW` →
+`WritePrinter`). Ни PDF, ни драйвера, ни SumatraPDF в момент печати.
 
 - На 2120TL (203 dpi) `BITMAP` принимает **бинарные** байты (не hex), а бит
   трактует наоборот: `0` — чёрная точка, `1` — белая. Данные в `tspl.c`

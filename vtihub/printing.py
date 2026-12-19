@@ -163,7 +163,7 @@ def _send_raw(printer: str, payload: bytes, job_name: str = "Этикетка VT
 
 async def _render_tspl(
     labeler: str, payload: LabelPayload, copies: int, prn_path: str
-) -> None:
+) -> bytes:
     command = [
         labeler,
         "--tspl",
@@ -202,11 +202,49 @@ async def _render_tspl(
     except OSError as e:
         raise PrintError(f"не удалось прочитать TSPL-задание: {e}")
 
-    if (
-        _TSPL_MARKER not in data[:512]
-        or len(data) < data.index(_TSPL_MARKER) + len(_TSPL_MARKER) + _TSPL_BITMAP_BYTES
-    ):
-        raise PrintError("labeler вернул неполное TSPL-задание")
+    _validate_tspl(data)
+    return data
+
+
+def _validate_tspl(data: bytes) -> None:
+    if _TSPL_MARKER not in data[:512]:
+        raise PrintError("в задании нет BITMAP")
+    start = data.index(_TSPL_MARKER) + len(_TSPL_MARKER)
+    if len(data) < start + _TSPL_BITMAP_BYTES or b"PRINT " not in data[start + _TSPL_BITMAP_BYTES :]:
+        raise PrintError("неполное TSPL-задание")
+
+
+def _apply_copies(data: bytes, copies: int) -> bytes:
+    """Заменить хвост «PRINT 1,1» на нужное число копий."""
+    idx = data.rfind(b"PRINT ")
+    if idx == -1:
+        raise PrintError("в TSPL-задании нет команды PRINT")
+    end = data.find(b"\r\n", idx)
+    if end == -1:
+        end = len(data)
+    return data[:idx] + f"PRINT {copies},1".encode("ascii") + data[end:]
+
+
+def has_labeler(labeler_path: str) -> bool:
+    return bool(labeler_path) and os.path.isfile(labeler_path)
+
+
+async def write_tspl_job(
+    labeler_path: str, payload: LabelPayload, target_path: str | Path, copies: int = 1
+) -> bool:
+    """Сгенерировать TSPL-файл этикетки labeler'ом. False — не вышло (fallback на PDF)."""
+    if not has_labeler(labeler_path):
+        return False
+    try:
+        await _render_tspl(labeler_path, payload, copies, str(target_path))
+        return True
+    except Exception as e:
+        logger.error("Не удалось подготовить TSPL-задание %s: %s", target_path, e)
+        try:
+            os.unlink(target_path)
+        except OSError:
+            pass
+        return False
 
 
 async def _print_with_tspl(
@@ -216,8 +254,7 @@ async def _print_with_tspl(
     os.close(fd)
     try:
         logger.info("Печать TSPL через labeler: %s x%s → %s", payload.phone, copies, printer)
-        await _render_tspl(labeler, payload, copies, prn_path)
-        data = await asyncio.to_thread(Path(prn_path).read_bytes)
+        data = await _render_tspl(labeler, payload, copies, prn_path)
         await asyncio.to_thread(_send_raw, printer, data)
     finally:
         try:
@@ -374,27 +411,53 @@ def register_print_handler(
             logger.warning("Не удалось отправить статусное сообщение пользователю %s: %s", user_id, e)
 
         # Никогда не доверяем имени файла из Telegram: только basename внутри кэша.
-        file_name = os.path.basename(document.file_name or f"ticket_{document.file_id}.pdf")
-        cached_pdf_path = os.path.abspath(os.path.join(cache_dir, file_name))
+        file_name = os.path.basename(document.file_name or f"ticket_{document.file_id}")
+        cached_path = os.path.abspath(os.path.join(cache_dir, file_name))
 
         success = False
         try:
-            payload = load_label_payload(cached_pdf_path)
-            use_tspl = bool(payload) and bool(labeler_path) and os.path.isfile(labeler_path)
-            if not use_tspl and not os.path.exists(cached_pdf_path):
-                await bot.download(document, destination=cached_pdf_path)
-                logger.info("Файл %s загружен в кеш.", file_name)
+            if file_name.lower().endswith(".prn"):
+                # Новая заявка: в сообщении лежит готовое TSPL-задание.
+                data: bytes | None = None
+                if os.path.exists(cached_path):
+                    try:
+                        data = await asyncio.to_thread(Path(cached_path).read_bytes)
+                    except OSError:
+                        data = None
+                if data is None:
+                    downloaded = await bot.download(document)
+                    if downloaded is None:
+                        raise PrintError("не удалось скачать TSPL-задание из Telegram")
+                    data = downloaded.read()
+                    try:
+                        Path(cached_path).write_bytes(data)
+                    except OSError as e:
+                        logger.warning("Не удалось сохранить %s в кэш: %s", file_name, e)
 
-            async with PRINT_LOCK:
-                await print_ticket(
-                    cached_pdf_path,
-                    copies,
-                    printer_name,
-                    sumatra_path=sumatra_path,
-                    labeler_path=labeler_path,
-                    payload=payload,
-                )
-            success = True
+                _validate_tspl(data)
+                job = _apply_copies(data, copies)
+                logger.info("Печать TSPL: %s x%s → %s", file_name, copies, printer_name)
+                async with PRINT_LOCK:
+                    await asyncio.to_thread(_send_raw, printer_name, job)
+                success = True
+            else:
+                # Старые заявки: PDF (при наличии рядом .json — TSPL через labeler).
+                payload = load_label_payload(cached_path)
+                use_tspl = payload is not None and has_labeler(labeler_path)
+                if not use_tspl and not os.path.exists(cached_path):
+                    await bot.download(document, destination=cached_path)
+                    logger.info("Файл %s загружен в кеш.", file_name)
+
+                async with PRINT_LOCK:
+                    await print_ticket(
+                        cached_path,
+                        copies,
+                        printer_name,
+                        sumatra_path=sumatra_path,
+                        labeler_path=labeler_path,
+                        payload=payload,
+                    )
+                success = True
         except PrintError as e:
             logger.error("Ошибка печати %s: %s", file_name, e)
             await bot.send_message(user_id, "❌ Не удалось напечатать. Проверьте принтер.")

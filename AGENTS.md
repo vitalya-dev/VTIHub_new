@@ -6,9 +6,9 @@
 
 Telegram-бот приёмки техники (`@VTIHubBot`) + мини-приложение (Telegram Web App) для оформления заявок.
 
-- Бот принимает данные из Web App, генерирует PDF-этикетку 57×40 мм с QR-кодом, отправляет её пользователю и (опционально) в общий канал.
+- Бот принимает данные из Web App, генерирует TSPL-задание этикетки 57×40 мм с QR-кодом (`ticket_….prn` через `labeler.exe --tspl`), отправляет его документом пользователю и (опционально) в общий канал. Без `labeler.exe` — fallback на PDF-этикетку (ReportLab).
 - Отдельная фоновая задача следит за внешней SQLite-базой заявок и публикует новые кейсы в канал.
-- Кнопки `🖨️ x1/x2/x3` печатают этикетку локально: основной путь — TSPL/TSPL2 raw через `labeler.exe` (без драйвера и SumatraPDF), fallback — PDF через SumatraPDF/PDFXCview (Windows).
+- Кнопки `🖨️ x1/x2/x3` печатают этикетку локально: для `.prn` — скачивают TSPL-задание из Telegram и шлют raw в очередь принтера (`WritePrinter`, без драйвера и SumatraPDF); для старых PDF — TSPL через labeler или fallback PDF через SumatraPDF/PDFXCview.
 - Фронтенд (`web/ticket_app.html/css/js`) раздаётся через GitHub Pages: <https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.html>.
 - Оффлайн-режим (`web/offline.html/css/js` + `vtihub/offline_server.py`): локальная страница в браузере для печати этикеток без интернета и Telegram.
 
@@ -119,7 +119,8 @@ labeler.exe --tspl out.prn --phone 89991234567 --client "@ivan" --time "2026-12-
                                          # TSPL-задание для прямой печати ботом (без принтера), --copies N
 ```
 
-- Прямая печать бота: `printing.py` вызывает `labeler.exe --tspl temp.prn ...`, затем шлёт файл байтами в очередь принтера через `winspool` (`OpenPrinter` → `StartDocPrinter` с datatype `RAW` → `WritePrinter`). Драйвер, PDF и SumatraPDF не участвуют. Поля этикетки сохраняются рядом с PDF (sidecar `.json`); для старых заявок без sidecar или без `labeler.exe` — прежний fallback через PDF + SumatraPDF. В TSPL-режиме вторая строка подписана «Принял(а): » (как в PDF), в окне labeler — «Клиент: ».
+- Печать `.prn` (новые заявки): в сообщении лежит готовое TSPL-задание (генерируется `labeler.exe --tspl` при создании заявки). По кнопке бот берёт файл из `pdf_cache` или скачивает из Telegram, заменяет `PRINT 1,1` на `PRINT N,1` и шлёт байты в очередь принтера (`winspool`: `OpenPrinter` → `StartDocPrinter` datatype `RAW` → `WritePrinter`). Ни labeler, ни PDF, ни драйвер, ни SumatraPDF в момент печати не нужны — работает даже после очистки кэша. Превью этикетки Telegram не показывает, данные видны в caption сообщения.
+- Старые/fallback заявки: если у документа `.pdf` (нет `labeler.exe` при создании), при печати используется sidecar `.json` рядом с PDF (если есть) для TSPL через `labeler.exe`, иначе — прежний PDF + SumatraPDF/PDFXCview. В TSPL-режиме вторая строка подписана «Принял(а): » (как в прежнем PDF), в окне labeler — «Клиент: ».
 - TSPL-задание: `SIZE 57 mm,40 mm`, `GAP 2 mm,0 mm`, `DIRECTION 0`, `REFERENCE 0,0`, `SPEED 4`, `DENSITY 8`, `CLS`, `BITMAP 0,0,57,320,0,<1-битные данные 456×320 дот>` (бинарь, не hex), `PRINT copies,1`. На 2120TL (проверено печатью) бит `0` = чёрная точка, `1` = белая — данные инвертированы относительно «чёрный пиксель = 1».
 
 - Сборка требует MinGW-w64 (`x86_64-w64-mingw32-gcc` + `windres`): WinLibs
@@ -230,7 +231,7 @@ venv\Scripts\python.exe VTIHubBot.py
 
 Проверка в Telegram:
 
-1. `/start` → **📄 Новая Заявка** → отправить форму → приходит PDF на одну страницу.
+1. `/start` → **📄 Новая Заявка** → отправить форму → приходит `.prn` (TSPL-задание) с caption заявки; при отсутствии `labeler.exe` — PDF на одну страницу.
 2. Нажать **🖨️ x1** → печатается одна этикетка, в логе нет ошибок.
 3. Выключить принтер → нажать 🖨️ → должно прийти «❌ Не удалось напечатать», в логе — `код выхода`/таймаут. Это подтверждает, что ошибки не маскируются.
 
@@ -297,7 +298,7 @@ Start-ScheduledTask -TaskName '3'
 - Runtime-папки `bot_data/` и `pdf_cache/` не коммитятся. `last_processed_id` двигается даже при неудачной отправке — это осознанно.
 - `vtihub/label.py` ищет шрифты в `vtihub/assets/` относительно своего файла, а не относительно cwd.
 - Этикетка всегда **одна страница**: описание автоматически уменьшается (9→6 pt), при переполнении обрезается с `…`.
-- Печать идёт через Windows-спулер: основной путь — TSPL/TSPL2 raw (`labeler.exe --tspl` → `WritePrinter` datatype `RAW`, без драйвера и SumatraPDF), fallback — PDF через SumatraPDF (`-print-to`) или PDFXCview. `returncode`/ошибки спулера проверяются, ошибка не маскируется под успех.
+- Печать идёт через Windows-спулер: новые заявки — TSPL raw из `.prn` (`WritePrinter` datatype `RAW`), старые PDF — TSPL через `labeler.exe --tspl` либо fallback PDF через SumatraPDF (`-print-to`) или PDFXCview. `returncode`/ошибки спулера проверяются, ошибка не маскируется под успех.
 
 ## Проверка перед коммитом
 
@@ -343,6 +344,7 @@ node --check web/offline.js
 - **TSPL-этикетка вышла чёрным фоном** — перепутана полярность `BITMAP` (на 2120TL `0` = чёрная точка, `1` = белая); данные должны быть инвертированы, см. `labeler/tspl.c`.
 - **TSPL-этикетка съехала/не отрезается** — не совпал `GAP`/`SIZE` в `labeler/tspl.c` (сейчас 57×40 мм, зазор 2 мм) или калибровка принтера.
 - **labeler: ошибка «не удалось записать TSPL-файл»** — проверить путь/права на временный `.prn`.
+- **После очистки `pdf_cache` старые `.prn`-заявки всё равно печатаются** — файл скачивается из Telegram по документу; старые PDF-заявки без `.json` печатаются через SumatraPDF (PDF тоже скачивается из Telegram), а если сообщение удалено — печать невозможна.
 
 ## Коммиты
 

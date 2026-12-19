@@ -79,6 +79,7 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
                         settings.state_dir,
                         settings.state_secret,
                         settings.channel_id,
+                        settings.labeler_path,
                     )
                 )
             )

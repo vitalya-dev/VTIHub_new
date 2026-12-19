@@ -17,12 +17,10 @@ from aiogram.types import (
     WebAppInfo,
 )
 
-from . import label
-
 from .config import Settings
 from .formatting import format_phone_number, get_phone_hashtag
-from .printing import LabelPayload, save_label_payload
-from .tickets import build_caption, build_keyboard, send_ticket
+from .printing import LabelPayload
+from .tickets import build_caption, build_keyboard, prepare_ticket_document, send_ticket
 
 logger = logging.getLogger(__name__)
 
@@ -73,32 +71,24 @@ def register_handlers(dp, settings: Settings) -> None:
             )
 
             current_time = datetime.now().strftime("%Y-%m-%d %H:%M")
-            unique_filename = os.path.join(
-                settings.cache_dir, f"ticket_{user.id}_{datetime.now().strftime('%H%M%S')}.pdf"
-            )
-
-            logger.info("Generating PDF for %s...", operator_name)
-            pdf_path = label.create_label(
-                filename=unique_filename,
-                operator_name=operator_name,
+            stamp = datetime.now().strftime("%H%M%S")
+            payload = LabelPayload(
                 phone=formatted_phone,
+                operator_name=operator_name,
                 time_str=current_time,
                 description=description,
             )
 
-            if not pdf_path or not os.path.exists(pdf_path):
-                await message.answer("❌ Ошибка при создании PDF.")
-                return
-
-            save_label_payload(
-                pdf_path,
-                LabelPayload(
-                    phone=formatted_phone,
-                    operator_name=operator_name,
-                    time_str=current_time,
-                    description=description,
-                ),
+            document_path = await prepare_ticket_document(
+                settings.cache_dir,
+                f"ticket_{user.id}_{stamp}",
+                payload,
+                settings.labeler_path,
             )
+            if not document_path:
+                await message.answer("❌ Ошибка при создании файла заявки.")
+                return
+            logger.info("Файл заявки для %s: %s", operator_name, document_path)
 
             caption = build_caption(
                 title="Заявка создана!",
@@ -118,7 +108,7 @@ def register_handlers(dp, settings: Settings) -> None:
                     sent_msg = await send_ticket(
                         bot,
                         settings.channel_id,
-                        pdf_path,
+                        document_path,
                         caption=caption + "\n^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
                         keyboard=keyboard,
                     )
@@ -134,7 +124,7 @@ def register_handlers(dp, settings: Settings) -> None:
                     logger.error("Failed to send to channel %s: %s", settings.channel_id, e)
 
             await message.answer_document(
-                document=reusable_file_id if reusable_file_id else FSInputFile(pdf_path),
+                document=reusable_file_id if reusable_file_id else FSInputFile(document_path),
                 caption=caption + channel_link,
                 reply_markup=keyboard,
                 disable_web_page_preview=True,
