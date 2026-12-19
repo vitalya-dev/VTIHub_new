@@ -14,6 +14,7 @@ from aiogram.types import FSInputFile, InlineKeyboardButton, InlineKeyboardMarku
 from . import label
 
 from .formatting import escape_html, format_phone_number, get_phone_hashtag
+from .printing import LabelPayload, save_label_payload
 
 logger = logging.getLogger(__name__)
 
@@ -150,6 +151,16 @@ async def process_and_send_db_case(
     if not pdf_path or not os.path.exists(pdf_path):
         logger.error("❌ Ошибка: PDF для заявки из БД (ID: %s) не был создан.", case_id)
         return
+
+    save_label_payload(
+        pdf_path,
+        LabelPayload(
+            phone=formatted_phone,
+            operator_name=operator_name,
+            time_str=formatted_time,
+            description=description,
+        ),
+    )
 
     if not channel_id:
         logger.info("PDF сгенерирован (%s), но channel_id не указан.", pdf_path)

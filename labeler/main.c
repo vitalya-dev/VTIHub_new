@@ -11,6 +11,7 @@
 #include "phone.h"
 #include "preview.h"
 #include "printer.h"
+#include "tspl.h"
 #include "util.h"
 
 #define WINDOW_CLASS L"VTIHubLabeler"
@@ -57,6 +58,10 @@ typedef struct {
     wchar_t model[256];
     wchar_t issue[1024];
     wchar_t acc[256];
+    wchar_t tspl[MAX_PATH];
+    wchar_t time_text[64];
+    wchar_t description[2048];
+    int copies;
     int print_test;
     int list_printers;
     int help;
@@ -125,7 +130,9 @@ static void print_help(void) {
     console_line(L"  labeler.exe --config путь.ini      другой файл настроек");
     console_line(L"  labeler.exe --phone 89991234567 --client \"Иван\" --model \"Lenovo\" --issue \"Не включается\"");
     console_line(L"  labeler.exe --accessories \"БП\"     комплектация для --preview/--print-test");
-    console_line(L"  labeler.exe --dpi 203              DPI для --preview (по умолчанию 203)");
+    console_line(L"  labeler.exe --tspl файл.prn --phone ... --client ... --time ... --description ... [--copies N]");
+    console_line(L"                                     TSPL-задание для прямой печати ботом (без принтера)");
+    console_line(L"  labeler.exe --dpi 203              DPI для --preview/--tspl (по умолчанию 203)");
     console_line(L"  labeler.exe --hidden               запустить свёрнутым в трей (для автозагрузки)");
     console_line(L"  labeler.exe --install-autostart    прописать автозагрузку с --hidden");
     console_line(L"  labeler.exe --remove-autostart     убрать автозагрузку");
@@ -145,6 +152,7 @@ static void parse_args(Args *args) {
 
     ZeroMemory(args, sizeof(*args));
     args->dpi = 203;
+    args->copies = 1;
     if (argv == NULL) {
         return;
     }
@@ -174,6 +182,17 @@ static void parse_args(Args *args) {
             wstr_copy(args->issue, 1024, argv[++i]);
         } else if (wcscmp(arg, L"--accessories") == 0 && i + 1 < argc) {
             wstr_copy(args->acc, 256, argv[++i]);
+        } else if (wcscmp(arg, L"--tspl") == 0 && i + 1 < argc) {
+            wstr_copy(args->tspl, MAX_PATH, argv[++i]);
+        } else if (wcscmp(arg, L"--time") == 0 && i + 1 < argc) {
+            wstr_copy(args->time_text, 64, argv[++i]);
+        } else if (wcscmp(arg, L"--description") == 0 && i + 1 < argc) {
+            wstr_copy(args->description, 2048, argv[++i]);
+        } else if (wcscmp(arg, L"--copies") == 0 && i + 1 < argc) {
+            int copies = _wtoi(argv[++i]);
+            if (copies >= 1 && copies <= 10) {
+                args->copies = copies;
+            }
         } else if (wcscmp(arg, L"--hidden") == 0) {
             args->hidden = 1;
         } else if (wcscmp(arg, L"--install-autostart") == 0) {
@@ -228,7 +247,9 @@ static void fill_demo_job(const Args *args, PrintJob *job, int for_print) {
     wstr_trim(issue);
     wstr_trim(acc);
 
-    if (model[0] != L'\0' || issue[0] != L'\0') {
+    if (args->description[0] != L'\0') {
+        wstr_copy(job->description, 2048, args->description);
+    } else if (model[0] != L'\0' || issue[0] != L'\0') {
         build_description(model, issue, acc, job->description, 2048);
     } else {
         wstr_copy(job->description, 2048, DEMO_DESCRIPTION);
@@ -241,7 +262,9 @@ static void fill_demo_job(const Args *args, PrintJob *job, int for_print) {
     }
     wstr_trim(job->client_name);
 
-    if (for_print) {
+    if (args->time_text[0] != L'\0') {
+        wstr_copy(job->time_str, 64, args->time_text);
+    } else if (for_print) {
         now_string(job->time_str, 64);
     } else {
         wstr_copy(job->time_str, 64, DEMO_TIME);
@@ -251,7 +274,7 @@ static void fill_demo_job(const Args *args, PrintJob *job, int for_print) {
     job->data.client_name = job->client_name;
     job->data.time_str = job->time_str;
     job->data.description = job->description;
-    job->copies = 1;
+    job->copies = args->copies > 0 ? args->copies : 1;
 }
 
 /* ---------- печать ---------- */
@@ -826,6 +849,24 @@ static int run_cli(const Args *args) {
     ZeroMemory(&job, sizeof(job));
     fill_demo_job(args, &job, 0);
 
+    if (args->tspl[0] != L'\0') {
+        fill_demo_job(args, &job, 1);
+        /* Бот подписывает вторую строку «Принял(а):», как в PDF-этикетке. */
+        job.data.client_prefix = L"Принял(а): ";
+        if (tspl_write(args->tspl, &job.data, args->dpi, args->copies) == 0) {
+            wchar_t text[MAX_PATH + 64];
+
+            _snwprintf(text, MAX_PATH + 64, L"OK: TSPL-задание сохранено в %ls",
+                       args->tspl);
+            text[MAX_PATH + 63] = L'\0';
+            console_line(text);
+        } else {
+            console_line(L"Ошибка: не удалось записать TSPL-файл");
+            exit_code = 1;
+        }
+        return exit_code;
+    }
+
     if (args->preview[0] != L'\0') {
         if (preview_bmp(args->preview, &job.data, args->dpi) == 0) {
             wchar_t text[MAX_PATH + 64];
@@ -894,7 +935,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE previous, PWSTR cmdline, int show)
         wstr_copy(g_app.cfg.printer, PRINTER_NAME_MAX, args.printer);
     }
 
-    if (args.preview[0] != L'\0' || args.print_test || args.list_printers) {
+    if (args.preview[0] != L'\0' || args.print_test || args.list_printers ||
+        args.tspl[0] != L'\0') {
         console_attach();
         return run_cli(&args);
     }

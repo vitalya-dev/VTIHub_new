@@ -8,7 +8,7 @@ Telegram-бот приёмки техники (`@VTIHubBot`) + мини-прил
 
 - Бот принимает данные из Web App, генерирует PDF-этикетку 57×40 мм с QR-кодом, отправляет её пользователю и (опционально) в общий канал.
 - Отдельная фоновая задача следит за внешней SQLite-базой заявок и публикует новые кейсы в канал.
-- Кнопки `🖨️ x1/x2/x3` печатают этикетку локально через `PDFXCview` (Windows).
+- Кнопки `🖨️ x1/x2/x3` печатают этикетку локально: основной путь — TSPL/TSPL2 raw через `labeler.exe` (без драйвера и SumatraPDF), fallback — PDF через SumatraPDF/PDFXCview (Windows).
 - Фронтенд (`web/ticket_app.html/css/js`) раздаётся через GitHub Pages: <https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.html>.
 - Оффлайн-режим (`web/offline.html/css/js` + `vtihub/offline_server.py`): локальная страница в браузере для печати этикеток без интернета и Telegram.
 
@@ -30,7 +30,7 @@ vtihub/
   formatting.py         телефон, хештеги, escape_html
   tickets.py            caption, клавиатура, отправка, обработка кейса из БД
   label.py              генерация PDF (ReportLab + QR)
-  printing.py           печать через PDFXCview
+  printing.py           печать: TSPL raw через labeler.exe, fallback PDF (SumatraPDF/PDFXCview)
   heartbeat.py          пинг Cloudflare Worker раз в 60 секунд
   watcher.py            мониторинг SQLite и публикация новых кейсов
   handlers.py           /start, текст, web_app_data
@@ -47,6 +47,7 @@ labeler/                нативная утилита печати (C, Win32 +
   label.c               геометрия и отрисовка этикетки (общая для печати и превью)
   printer.c             DEVMODE 57x40 мм, список принтеров, StartDoc/EndDoc
   preview.c             рендер этикетки в BMP без принтера
+  tspl.c                TSPL/TSPL2-задание (1-битная картинка) для прямой RAW-печати ботом
   config.c              labeler.ini рядом с exe
   phone.c               валидация и форматирование телефона
   qrcodegen.c           QR-код (Project Nayuki, MIT)
@@ -69,6 +70,8 @@ VTIHUB_DB=\\server\share\cases.db
 VTIHUB_CHANNEL=-1001234567890
 VTIHUB_PRINTER=\\server\printer
 VTIHUB_SUMATRA_PATH=C:\Program Files\SumatraPDF\SumatraPDF.exe
+# опционально: путь к labeler.exe для прямой TSPL-печати (по умолчанию labeler/labeler.exe)
+# VTIHUB_LABELER=C:\VTIHub_new\labeler\labeler.exe
 ```
 
 Запуск:
@@ -112,7 +115,12 @@ labeler.exe                              # окно
 labeler.exe --print-test                 # тестовая этикетка на принтер по умолчанию
 labeler.exe --list-printers              # локальные принтеры, отметить принтер по умолчанию
 labeler.exe --preview out.bmp            # рендер этикетки в BMP без принтера
+labeler.exe --tspl out.prn --phone 89991234567 --client "@ivan" --time "2026-12-19 16:20" --description "Lenovo. Не включается"
+                                         # TSPL-задание для прямой печати ботом (без принтера), --copies N
 ```
+
+- Прямая печать бота: `printing.py` вызывает `labeler.exe --tspl temp.prn ...`, затем шлёт файл байтами в очередь принтера через `winspool` (`OpenPrinter` → `StartDocPrinter` с datatype `RAW` → `WritePrinter`). Драйвер, PDF и SumatraPDF не участвуют. Поля этикетки сохраняются рядом с PDF (sidecar `.json`); для старых заявок без sidecar или без `labeler.exe` — прежний fallback через PDF + SumatraPDF. В TSPL-режиме вторая строка подписана «Принял(а): » (как в PDF), в окне labeler — «Клиент: ».
+- TSPL-задание: `SIZE 57 mm,40 mm`, `GAP 2 mm,0 mm`, `DIRECTION 0`, `REFERENCE 0,0`, `SPEED 4`, `DENSITY 8`, `CLS`, `BITMAP 0,0,57,320,0,<1-битные данные 456×320 дот>` (бинарь, не hex), `PRINT copies,1`. На 2120TL (проверено печатью) бит `0` = чёрная точка, `1` = белая — данные инвертированы относительно «чёрный пиксель = 1».
 
 - Сборка требует MinGW-w64 (`x86_64-w64-mingw32-gcc` + `windres`): WinLibs
   MinGW-w64 с <https://winlibs.com/> (x86_64, UCRT, POSIX threads, SEH) или
@@ -289,7 +297,7 @@ Start-ScheduledTask -TaskName '3'
 - Runtime-папки `bot_data/` и `pdf_cache/` не коммитятся. `last_processed_id` двигается даже при неудачной отправке — это осознанно.
 - `vtihub/label.py` ищет шрифты в `vtihub/assets/` относительно своего файла, а не относительно cwd.
 - Этикетка всегда **одна страница**: описание автоматически уменьшается (9→6 pt), при переполнении обрезается с `…`.
-- Печать идёт через Windows-спулер: SumatraPDF (`-print-to`), fallback — PDFXCview. `returncode` проверяется, ошибка не маскируется под успех.
+- Печать идёт через Windows-спулер: основной путь — TSPL/TSPL2 raw (`labeler.exe --tspl` → `WritePrinter` datatype `RAW`, без драйвера и SumatraPDF), fallback — PDF через SumatraPDF (`-print-to`) или PDFXCview. `returncode`/ошибки спулера проверяются, ошибка не маскируется под успех.
 
 ## Проверка перед коммитом
 
@@ -310,8 +318,8 @@ node --check web/offline.js
 - **Фронтенд**: пуш в `master` → GitHub Pages пересобирается автоматически. Проверка:
   `curl -I https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.css` (должно быть 200).
   Если в Telegram виден старый UI — это кэш webview; помогает повторное открытие, либо `?v=N` в `VTIHUB_WEB_APP_URL`.
-- **Бот**: запускается задачей планировщика (`3`, ConEmu) на рабочей машине с Windows (для печати нужен SumatraPDF, fallback — PDFXCview). После `git pull` — перезапуск задачи (см. п. 5).
-- **Печать**: принтер TSC/Xprinter расшарен по Samba (`\\server\printer`). Нужен SumatraPDF, его путь берётся из `VTIHUB_SUMATRA_PATH` или стандартных папок; при отсутствии используется PDFXCview. В драйвере принтера один раз выставить бумагу 57×40 мм, масштаб 100% (Actual size) и зазор ролика (обычно 2 мм).
+- **Бот**: запускается задачей планировщика (`3`, ConEmu) на рабочей машине с Windows. Для печати нужен свежий `labeler/labeler.exe` (путь `VTIHUB_LABELER`/`--labeler`, по умолчанию `labeler/labeler.exe` в репозитории; exe в git не хранится — пересобрать `./labeler/build.sh` или скопировать). Если exe нет — fallback на SumatraPDF/PDFXCview. После `git pull` — пересборка labeler при необходимости и перезапуск задачи (см. п. 5).
+- **Печать**: принтер TSC/Xprinter 2120TL (203 dpi) расшарен по Samba (`\\server\printer`). Основной путь бота — TSPL raw в очередь принтера; для fallback нужен SumatraPDF (`VTIHUB_SUMATRA_PATH` или стандартные папки), при отсутствии — PDFXCview. Для fallback в драйвере принтера один раз выставить бумагу 57×40 мм, масштаб 100% (Actual size) и зазор ролика (обычно 2 мм).
 - **labeler.exe**: собирается `./labeler/build.sh`, на рабочий ПК копируется один файл. Печатает на локальный принтер напрямую через GDI, Python и SumatraPDF не нужны. Настройки — `labeler.ini` рядом с exe.
   - **Рабочая копия живёт на `priemka`**: `C:\Users\Admin\Desktop\labeler.exe` (по сети — `\\priemka\Users\Admin\Desktop\labeler.exe`, по SSH — `Admin@priemka`), рядом `labeler.ini`. Именно этот exe печатает этикетки.
   - **После каждой новой фичи в labeler — пересобрать `./labeler/build.sh` и перезалить `labeler/labeler.exe` на `priemka`.** Без перезаливки на рабочем месте останется старая версия. Если labeler запущен (висит в трее) — сначала закрыть его: `ssh Admin@priemka "taskkill /IM labeler.exe /F"`, потом `Copy-Item labeler\labeler.exe \\priemka\Users\Admin\Desktop\labeler.exe -Force`.
@@ -332,6 +340,9 @@ node --check web/offline.js
 - **labeler: «драйвер отклонил бумагу 57x40 мм»** — в драйвере принтера нет такой формы; создать её в свойствах печати или использовать режим, где драйвер принимает `DMPAPER_USER`.
 - **labeler: «принтер не принял задание»** — принтер выключен, офлайн или выбран не тот; проверить `--list-printers` и тестовую страницу Windows.
 - **labeler: пустой список принтеров** — нет локальных принтеров (утилита показывает только `PRINTER_ENUM_LOCAL`), сетевые шары не подхватываются.
+- **TSPL-этикетка вышла чёрным фоном** — перепутана полярность `BITMAP` (на 2120TL `0` = чёрная точка, `1` = белая); данные должны быть инвертированы, см. `labeler/tspl.c`.
+- **TSPL-этикетка съехала/не отрезается** — не совпал `GAP`/`SIZE` в `labeler/tspl.c` (сейчас 57×40 мм, зазор 2 мм) или калибровка принтера.
+- **labeler: ошибка «не удалось записать TSPL-файл»** — проверить путь/права на временный `.prn`.
 
 ## Коммиты
 

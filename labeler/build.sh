@@ -54,7 +54,7 @@ EOF
 
 "$CC" -O2 -municode -mwindows -DUNICODE -D_UNICODE -Wall -Wextra \
 	-o labeler.exe \
-	main.c ui.c label.c printer.c preview.c config.c phone.c qrcodegen.c \
+	main.c ui.c label.c printer.c preview.c tspl.c config.c phone.c qrcodegen.c \
 	"$BUILD/resources.o" \
 	-lgdi32 -lwinspool -lshell32 -lcomctl32 -static -s
 

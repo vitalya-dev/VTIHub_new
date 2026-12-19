@@ -1,11 +1,22 @@
-"""Print handler: sends a cached PDF to a Windows printer or SMB-shared queue."""
+"""Print handler: sends a label to a Windows printer.
+
+Основной путь — TSPL/TSPL2 raw: ``labeler.exe --tspl`` рисует этикетку в
+1-битную картинку и отдаёт готовое задание, бот пишет байты в очередь
+принтера (datatype RAW) без драйвера, SumatraPDF и PDF. Для старых заявок
+без сохранённых полей этикетки — прежний путь через PDF + SumatraPDF.
+"""
 
 from __future__ import annotations
 
 import asyncio
+import ctypes
+import json
 import logging
 import os
 import shutil
+import tempfile
+from ctypes import wintypes
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from aiogram import Bot, F
@@ -30,6 +41,16 @@ class PrintError(RuntimeError):
     """Raised when the PDF could not be sent to the printer."""
 
 
+@dataclass(frozen=True)
+class LabelPayload:
+    """Поля этикетки для прямой TSPL-печати и для PDF-превью."""
+
+    phone: str
+    operator_name: str
+    time_str: str
+    description: str
+
+
 def _copies_from_callback(data: str) -> int:
     if ":" not in data:
         return 1
@@ -37,6 +58,175 @@ def _copies_from_callback(data: str) -> int:
         return min(MAX_COPIES, max(1, int(data.split(":", 1)[1])))
     except (IndexError, ValueError):
         return 1
+
+
+# ---------- sidecar с полями этикетки рядом с PDF ----------
+
+
+def label_payload_path(pdf_path: str | Path) -> Path:
+    return Path(pdf_path).with_suffix(".json")
+
+
+def save_label_payload(pdf_path: str | Path, payload: LabelPayload) -> None:
+    """Сохранить поля этикетки рядом с PDF, чтобы печать не зависела от PDF."""
+    try:
+        label_payload_path(pdf_path).write_text(
+            json.dumps(asdict(payload), ensure_ascii=False),
+            encoding="utf-8",
+        )
+    except OSError as e:
+        logger.warning("Не удалось сохранить поля этикетки для %s: %s", pdf_path, e)
+
+
+def load_label_payload(pdf_path: str | Path) -> LabelPayload | None:
+    path = label_payload_path(pdf_path)
+    try:
+        if not path.is_file():
+            return None
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return LabelPayload(
+            phone=str(raw.get("phone", "")),
+            operator_name=str(raw.get("operator_name", "")),
+            time_str=str(raw.get("time_str", "")),
+            description=str(raw.get("description", "")),
+        )
+    except Exception as e:
+        logger.warning("Не удалось прочитать поля этикетки %s: %s", path, e)
+        return None
+
+
+# ---------- TSPL/TSPL2 raw ----------
+
+_TSPL_MARKER = b"BITMAP 0,0,57,320,0,"
+_TSPL_BITMAP_BYTES = 57 * 320
+
+
+class _DOC_INFO_1W(ctypes.Structure):
+    _fields_ = [
+        ("pDocName", wintypes.LPWSTR),
+        ("pOutputFile", wintypes.LPWSTR),
+        ("pDatatype", wintypes.LPWSTR),
+    ]
+
+
+def _send_raw(printer: str, payload: bytes, job_name: str = "Этикетка VTIHub") -> None:
+    """Отправить сырые байты задания в очередь принтера (Winspool, datatype RAW)."""
+    winspool = ctypes.WinDLL("winspool.drv", use_last_error=True)
+    winspool.OpenPrinterW.argtypes = [
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.HANDLE),
+        ctypes.c_void_p,
+    ]
+    winspool.OpenPrinterW.restype = wintypes.BOOL
+    winspool.StartDocPrinterW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(_DOC_INFO_1W),
+    ]
+    winspool.StartDocPrinterW.restype = wintypes.DWORD
+    winspool.WritePrinter.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    winspool.WritePrinter.restype = wintypes.BOOL
+    winspool.EndDocPrinter.argtypes = [wintypes.HANDLE]
+    winspool.EndDocPrinter.restype = wintypes.BOOL
+    winspool.ClosePrinter.argtypes = [wintypes.HANDLE]
+    winspool.ClosePrinter.restype = wintypes.BOOL
+
+    handle = wintypes.HANDLE()
+    if not winspool.OpenPrinterW(printer, ctypes.byref(handle), None):
+        raise PrintError(
+            f"не удалось открыть принтер «{printer}» (код {ctypes.get_last_error()})"
+        )
+    try:
+        info = _DOC_INFO_1W(job_name, None, "RAW")
+        job_id = winspool.StartDocPrinterW(handle, 1, ctypes.byref(info))
+        if job_id == 0:
+            raise PrintError(f"спулер не принял задание (код {ctypes.get_last_error()})")
+        try:
+            buf = ctypes.create_string_buffer(payload, len(payload))
+            written = wintypes.DWORD(0)
+            if not winspool.WritePrinter(handle, buf, len(payload), ctypes.byref(written)):
+                raise PrintError(f"ошибка записи в принтер (код {ctypes.get_last_error()})")
+            if written.value != len(payload):
+                raise PrintError(
+                    f"в принтер записано {written.value} из {len(payload)} байт"
+                )
+        finally:
+            winspool.EndDocPrinter(handle)
+    finally:
+        winspool.ClosePrinter(handle)
+
+
+async def _render_tspl(
+    labeler: str, payload: LabelPayload, copies: int, prn_path: str
+) -> None:
+    command = [
+        labeler,
+        "--tspl",
+        prn_path,
+        "--phone",
+        payload.phone,
+        "--client",
+        payload.operator_name,
+        "--time",
+        payload.time_str,
+        "--description",
+        payload.description,
+        "--copies",
+        str(copies),
+    ]
+    process = await asyncio.create_subprocess_exec(
+        *command,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=PRINT_TIMEOUT)
+    except asyncio.TimeoutError:
+        try:
+            process.kill()
+        except Exception:
+            pass
+        raise PrintError(f"таймаут подготовки задания печати ({PRINT_TIMEOUT:.0f} с)")
+
+    if process.returncode != 0:
+        details = (stderr or stdout or b"").decode(errors="replace").strip()
+        raise PrintError(f"labeler вернул код {process.returncode}: {details[:300]}")
+
+    try:
+        data = Path(prn_path).read_bytes()
+    except OSError as e:
+        raise PrintError(f"не удалось прочитать TSPL-задание: {e}")
+
+    if (
+        _TSPL_MARKER not in data[:512]
+        or len(data) < data.index(_TSPL_MARKER) + len(_TSPL_MARKER) + _TSPL_BITMAP_BYTES
+    ):
+        raise PrintError("labeler вернул неполное TSPL-задание")
+
+
+async def _print_with_tspl(
+    labeler: str, printer: str, payload: LabelPayload, copies: int
+) -> None:
+    fd, prn_path = tempfile.mkstemp(prefix="vtihub_", suffix=".prn")
+    os.close(fd)
+    try:
+        logger.info("Печать TSPL через labeler: %s x%s → %s", payload.phone, copies, printer)
+        await _render_tspl(labeler, payload, copies, prn_path)
+        data = await asyncio.to_thread(Path(prn_path).read_bytes)
+        await asyncio.to_thread(_send_raw, printer, data)
+    finally:
+        try:
+            os.unlink(prn_path)
+        except OSError:
+            pass
+
+
+# ---------- PDF fallback (SumatraPDF / PDFXCview) ----------
 
 
 def _find_sumatra(explicit_path: str = "") -> str | None:
@@ -110,6 +300,26 @@ async def print_pdf(pdf_path: str, copies: int, printer: str, sumatra_path: str 
     raise PrintError("не найден SumatraPDF или PDFXCview")
 
 
+async def print_ticket(
+    pdf_path: str,
+    copies: int,
+    printer: str,
+    *,
+    sumatra_path: str = "",
+    labeler_path: str = "",
+    payload: LabelPayload | None = None,
+) -> None:
+    """Напечатать этикетку: TSPL через labeler, иначе fallback PDF через SumatraPDF."""
+    if payload is None:
+        payload = load_label_payload(pdf_path)
+
+    if payload is not None and labeler_path and os.path.isfile(labeler_path):
+        await _print_with_tspl(labeler_path, printer, payload, copies)
+        return
+
+    await print_pdf(pdf_path, copies, printer, sumatra_path)
+
+
 async def _finish_status(temp_msg: Message | None, success: bool) -> None:
     if not temp_msg:
         return
@@ -123,7 +333,13 @@ async def _finish_status(temp_msg: Message | None, success: bool) -> None:
         logger.error("Не удалось удалить сервисное сообщение %s: %s", temp_msg.message_id, e)
 
 
-def register_print_handler(dp, printer_name: str, cache_dir: Path, sumatra_path: str = "") -> None:
+def register_print_handler(
+    dp,
+    printer_name: str,
+    cache_dir: Path,
+    sumatra_path: str = "",
+    labeler_path: str = "",
+) -> None:
     @dp.callback_query(F.data.startswith("print_ticket"))
     async def print_ticket_handler(callback: CallbackQuery, bot: Bot):
         if not callback.data:
@@ -163,12 +379,21 @@ def register_print_handler(dp, printer_name: str, cache_dir: Path, sumatra_path:
 
         success = False
         try:
-            if not os.path.exists(cached_pdf_path):
+            payload = load_label_payload(cached_pdf_path)
+            use_tspl = bool(payload) and bool(labeler_path) and os.path.isfile(labeler_path)
+            if not use_tspl and not os.path.exists(cached_pdf_path):
                 await bot.download(document, destination=cached_pdf_path)
                 logger.info("Файл %s загружен в кеш.", file_name)
 
             async with PRINT_LOCK:
-                await print_pdf(cached_pdf_path, copies, printer_name, sumatra_path)
+                await print_ticket(
+                    cached_pdf_path,
+                    copies,
+                    printer_name,
+                    sumatra_path=sumatra_path,
+                    labeler_path=labeler_path,
+                    payload=payload,
+                )
             success = True
         except PrintError as e:
             logger.error("Ошибка печати %s: %s", file_name, e)

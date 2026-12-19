@@ -21,6 +21,7 @@ from . import label
 
 from .config import Settings
 from .formatting import format_phone_number, get_phone_hashtag
+from .printing import LabelPayload, save_label_payload
 from .tickets import build_caption, build_keyboard, send_ticket
 
 logger = logging.getLogger(__name__)
@@ -88,6 +89,16 @@ def register_handlers(dp, settings: Settings) -> None:
             if not pdf_path or not os.path.exists(pdf_path):
                 await message.answer("❌ Ошибка при создании PDF.")
                 return
+
+            save_label_payload(
+                pdf_path,
+                LabelPayload(
+                    phone=formatted_phone,
+                    operator_name=operator_name,
+                    time_str=current_time,
+                    description=description,
+                ),
+            )
 
             caption = build_caption(
                 title="Заявка создана!",

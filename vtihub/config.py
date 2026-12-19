@@ -16,6 +16,7 @@ DEFAULT_HEARTBEAT_URL = "https://vtihub.vitalya-dev.workers.dev/heartbeat"
 DEFAULT_STATE_SECRET = "your_very_secret_and_unique_key_here"
 DEFAULT_OFFLINE_HOST = "127.0.0.1"
 DEFAULT_OFFLINE_PORT = 8765
+DEFAULT_LABELER_PATH = str(BASE_DIR / "labeler" / "labeler.exe")
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class Settings:
     token: str
     printer_name: str = ""
     sumatra_path: str = ""
+    labeler_path: str = DEFAULT_LABELER_PATH
     channel_id: str = ""
     db_path: str = ""
     web_app_url: str = DEFAULT_WEB_APP_URL
@@ -86,6 +88,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="VTI Hub Ticket Bot on Aiogram 3")
     parser.add_argument("--token", default=None, help="Telegram Bot Token (or VTIHUB_TOKEN)")
     parser.add_argument("--print", dest="printer_name", default=None, help="Printer name for PDFXCview")
+    parser.add_argument(
+        "--labeler",
+        dest="labeler_path",
+        default=None,
+        help="Path to labeler.exe for direct TSPL printing (or VTIHUB_LABELER)",
+    )
     parser.add_argument("--channel", dest="channel_id", default=None, help="Target Channel ID (e.g. -1001234567890)")
     parser.add_argument("--db", dest="db_path", default=None, help="Path to the SQLite database on Samba share")
     parser.add_argument(
@@ -122,6 +130,7 @@ def load_settings(argv: list[str] | None = None) -> Settings:
         token=pick(args.token, "VTIHUB_TOKEN"),
         printer_name=pick(args.printer_name, "VTIHUB_PRINTER"),
         sumatra_path=pick(None, "VTIHUB_SUMATRA_PATH"),
+        labeler_path=pick(args.labeler_path, "VTIHUB_LABELER") or DEFAULT_LABELER_PATH,
         channel_id=pick(args.channel_id, "VTIHUB_CHANNEL"),
         db_path=pick(args.db_path, "VTIHUB_DB"),
         web_app_url=_env("VTIHUB_WEB_APP_URL", DEFAULT_WEB_APP_URL),

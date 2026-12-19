@@ -9,6 +9,9 @@
 typedef struct {
     const wchar_t *phone;
     const wchar_t *client_name;
+    /* Подпись второй строки: NULL — «Клиент: » (окно labeler), бот передаёт
+     * «Принял(а): », как в PDF-этикетке. */
+    const wchar_t *client_prefix;
     const wchar_t *time_str;
     const wchar_t *description;
 } LabelData;

@@ -18,7 +18,7 @@ from aiohttp import web
 from . import label
 from .config import BASE_DIR, Settings
 from .formatting import format_phone_number
-from .printing import PRINT_LOCK, PrintError, print_pdf
+from .printing import PRINT_LOCK, LabelPayload, PrintError, print_ticket
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +81,12 @@ async def _handle_print(request: web.Request) -> web.StreamResponse:
     current_time = datetime.now().strftime("%Y-%m-%d %H:%M")
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     pdf_path = settings.cache_dir / f"offline_{timestamp}.pdf"
+    payload = LabelPayload(
+        phone=formatted_phone,
+        operator_name=OFFLINE_OPERATOR_NAME,
+        time_str=current_time,
+        description=description,
+    )
 
     try:
         settings.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -98,7 +104,14 @@ async def _handle_print(request: web.Request) -> web.StreamResponse:
 
         logger.info("Оффлайн-печать этикетки: %s x%s", pdf_path, copies)
         async with PRINT_LOCK:
-            await print_pdf(str(pdf_path), copies, settings.printer_name, settings.sumatra_path)
+            await print_ticket(
+                str(pdf_path),
+                copies,
+                settings.printer_name,
+                sumatra_path=settings.sumatra_path,
+                labeler_path=settings.labeler_path,
+                payload=payload,
+            )
 
         return web.json_response({"ok": True, "copies": copies})
     except PrintError as e:

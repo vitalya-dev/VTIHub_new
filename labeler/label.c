@@ -512,9 +512,13 @@ void label_draw(HDC dc, const LabelData *data, int dpi) {
         const wchar_t *client = (data->client_name != NULL && data->client_name[0] != L'\0')
                                     ? data->client_name
                                     : L"\u2014";
+        const wchar_t *client_prefix =
+            (data->client_prefix != NULL && data->client_prefix[0] != L'\0')
+                ? data->client_prefix
+                : L"Клиент: ";
 
         draw_prefixed_fit(dc, info_bold, info, body_left, y + text_offset(SMALL_PT, dpi),
-                          mm_to_px(LABEL_W_MM - BODY_PAD_X_MM, dpi), L"Клиент: ", client);
+                          mm_to_px(LABEL_W_MM - BODY_PAD_X_MM, dpi), client_prefix, client);
         y += step;
         draw_prefixed(dc, info_bold, info, body_left, y + text_offset(SMALL_PT, dpi),
                       L"Время: ", data->time_str);
