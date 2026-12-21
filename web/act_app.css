@@ -1,9 +1,21 @@
 /* Стили страницы акта; базовые — из ticket_app.css */
 
+.act-history-row {
+	display: flex;
+	justify-content: flex-start;
+	margin-top: -12px;
+	margin-bottom: 14px;
+}
+
+.act-history-row .history-toggle-btn {
+	flex: none;
+	width: auto;
+}
+
 .act-date-hint {
 	color: var(--tg-theme-hint-color, #666);
 	font-size: 13px;
-	margin-top: -12px;
+	margin-top: -6px;
 	margin-bottom: 18px;
 }
 
