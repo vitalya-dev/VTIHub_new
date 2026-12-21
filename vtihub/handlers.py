@@ -11,6 +11,7 @@ from datetime import datetime
 from aiogram import Bot, F
 from aiogram.filters import CommandStart
 from aiogram.types import (
+    BufferedInputFile,
     FSInputFile,
     KeyboardButton,
     Message,
@@ -20,10 +21,10 @@ from aiogram.types import (
 
 from .acts import (
     ActError,
+    act_to_json_bytes,
     build_act_caption,
     build_act_keyboard,
     parse_act_payload,
-    save_act,
 )
 from .config import Settings
 from .formatting import escape_html, format_phone_number, get_phone_hashtag
@@ -83,14 +84,18 @@ def register_handlers(dp, settings: Settings) -> None:
             if parsed_data.get("app_origin") == "act":
                 try:
                     act = parse_act_payload(parsed_data)
-                    act_id = await asyncio.to_thread(save_act, settings.cache_dir, act)
                 except ActError as e:
                     await message.answer(f"❌ {escape_html(str(e))}")
                     return
                 caption = build_act_caption(act, operator_name)
-                await message.answer(
-                    caption,
-                    reply_markup=build_act_keyboard(act_id),
+                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                document = BufferedInputFile(
+                    act_to_json_bytes(act), filename=f"act_{stamp}.json"
+                )
+                await message.answer_document(
+                    document=document,
+                    caption=caption,
+                    reply_markup=build_act_keyboard(),
                     disable_web_page_preview=True,
                 )
                 return

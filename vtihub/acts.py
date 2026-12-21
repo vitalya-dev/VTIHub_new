@@ -1,4 +1,8 @@
-"""Акты выполненных работ: приём из Web App, сохранение и печать через acter.exe."""
+"""Акты выполненных работ: приём из Web App, печать через acter.exe.
+
+Поля акта едут в сообщении JSON-документом ``act_*.json``, поэтому печать
+не зависит от pdf_cache: при нажатии «Печать» файл скачивается из Telegram.
+"""
 
 from __future__ import annotations
 
@@ -7,10 +11,8 @@ import json
 import logging
 import os
 import re
-import secrets
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 
 from aiogram import Bot, F
 from aiogram.exceptions import TelegramBadRequest
@@ -27,7 +29,6 @@ MAX_ITEM_NAME_LEN = 150
 MAX_QTY = 9999
 MAX_PRICE_KOP = 100_000_000_000
 _DATE_RE = re.compile(r"^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$")
-_ACT_ID_RE = re.compile(r"^[0-9a-f]{8,32}$")
 
 
 class ActError(ValueError):
@@ -74,7 +75,9 @@ def _price_arg(kop: int) -> str:
 
 
 def parse_act_payload(data: dict) -> Act:
-    """Разобрать JSON из Web App акта и проверить поля."""
+    """Разобрать JSON акта (из Web App или из прикреплённого документа)."""
+    if not isinstance(data, dict):
+        raise ActError("Некорректный файл акта.")
     raw_items = data.get("items")
     if not isinstance(raw_items, list) or not raw_items:
         raise ActError("Добавьте хотя бы одну позицию.")
@@ -110,49 +113,25 @@ def parse_act_payload(data: dict) -> Act:
     return Act(date=date, items=tuple(items))
 
 
-def _act_path(cache_dir: Path, act_id: str) -> Path:
-    return cache_dir / f"act_{act_id}.json"
-
-
-def save_act(cache_dir: Path, act: Act) -> str:
-    """Сохранить акт в кэш и вернуть его id для callback_data."""
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    act_id = secrets.token_hex(8)
+def act_to_json_bytes(act: Act) -> bytes:
+    """JSON-документ акта для прикрепления к сообщению Telegram."""
     payload = {
+        "app_origin": "act",
         "date": act.date,
         "items": [
             {"name": item.name, "qty": item.qty, "price_kop": item.price_kop}
             for item in act.items
         ],
     }
-    _act_path(cache_dir, act_id).write_text(
-        json.dumps(payload, ensure_ascii=False), encoding="utf-8"
-    )
-    return act_id
+    return json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
 
 
-def load_act(cache_dir: Path, act_id: str) -> Act | None:
-    if not _ACT_ID_RE.match(act_id):
-        return None
-    path = _act_path(cache_dir, act_id)
+def parse_act_json_bytes(data: bytes) -> Act:
     try:
-        if not path.is_file():
-            return None
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        items = tuple(
-            ActItem(
-                name=str(item["name"]),
-                qty=int(item["qty"]),
-                price_kop=int(item["price_kop"]),
-            )
-            for item in raw.get("items", [])
-        )
-        if not items:
-            return None
-        return Act(date=str(raw.get("date", "")), items=items)
-    except Exception as e:
-        logger.warning("Не удалось прочитать акт %s: %s", path, e)
-        return None
+        raw = json.loads(data.decode("utf-8-sig"))
+    except Exception:
+        raise ActError("Не удалось прочитать JSON акта.")
+    return parse_act_payload(raw)
 
 
 def build_act_caption(act: Act, operator_name: str) -> str:
@@ -173,10 +152,10 @@ def build_act_caption(act: Act, operator_name: str) -> str:
     return "\n".join(lines)
 
 
-def build_act_keyboard(act_id: str) -> InlineKeyboardMarkup:
+def build_act_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="🖨️ Печать", callback_data=f"print_act:{act_id}")]
+            [InlineKeyboardButton(text="🖨️ Печать", callback_data="print_act")]
         ]
     )
 
@@ -228,14 +207,10 @@ async def _finish_status(temp_msg: Message | None, success: bool) -> None:
         logger.error("Не удалось удалить сервисное сообщение %s: %s", temp_msg.message_id, e)
 
 
-def register_act_print_handler(dp, acter_path: str, cache_dir: Path) -> None:
-    @dp.callback_query(F.data.startswith("print_act:"))
+def register_act_print_handler(dp, acter_path: str) -> None:
+    @dp.callback_query(F.data == "print_act")
     async def print_act_handler(callback: CallbackQuery, bot: Bot):
-        if not callback.data:
-            return
-
         user_id = callback.from_user.id
-        act_id = callback.data.split(":", 1)[1]
 
         try:
             await callback.answer("Печать акта 🖨️")
@@ -244,9 +219,12 @@ def register_act_print_handler(dp, acter_path: str, cache_dir: Path) -> None:
         except Exception as e:
             logger.error("Не удалось ответить на callback: %s", e)
 
-        act = load_act(cache_dir, act_id)
-        if act is None:
-            await bot.send_message(user_id, "❌ Акт не найден (возможно, устарел).")
+        if not callback.message or not isinstance(callback.message, Message):
+            return
+
+        document = callback.message.document
+        if not document:
+            await bot.send_message(user_id, "❌ JSON-файл акта не найден в сообщении.")
             return
 
         temp_msg: Message | None = None
@@ -257,6 +235,10 @@ def register_act_print_handler(dp, acter_path: str, cache_dir: Path) -> None:
 
         success = False
         try:
+            downloaded = await bot.download(document)
+            if downloaded is None:
+                raise ActError("не удалось скачать JSON акта из Telegram")
+            act = parse_act_json_bytes(downloaded.read())
             async with PRINT_LOCK:
                 logger.info(
                     "Печать акта: %s, позиций: %s, итого: %s руб.",
@@ -266,6 +248,9 @@ def register_act_print_handler(dp, acter_path: str, cache_dir: Path) -> None:
                 )
                 await print_act(acter_path, act)
             success = True
+        except ActError as e:
+            logger.error("Некорректный JSON акта: %s", e)
+            await bot.send_message(user_id, f"❌ Некорректный файл акта: {escape_html(str(e))}")
         except ActPrintError as e:
             logger.error("Ошибка печати акта: %s", e)
             await bot.send_message(user_id, "❌ Не удалось напечатать. Проверьте принтер.")

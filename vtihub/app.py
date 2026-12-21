@@ -61,7 +61,7 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
         settings.sumatra_path,
         settings.labeler_path,
     )
-    register_act_print_handler(dp, settings.acter_path, settings.cache_dir)
+    register_act_print_handler(dp, settings.acter_path)
 
     background_tasks: list[asyncio.Task] = []
 
