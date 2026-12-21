@@ -19,3 +19,10 @@ labeler/build/
 labeler/*.exe
 labeler/*.bmp
 labeler/labeler.ini
+
+# acter (C-печать актов на чековом принтере)
+acter/build/
+acter/*.exe
+acter/*.bmp
+acter/*.png
+acter/acter.ini

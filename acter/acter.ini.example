@@ -1,0 +1,11 @@
+[printer]
+name=SLK-TL120
+
+[hotkey]
+combo=ctrl+alt+a
+
+[receipt]
+company=ООО «ВТИ»
+address=ул. Советская 26, г. Керчь
+phone=8 (978) 762-89-67
+footer=Спасибо за обращение!
