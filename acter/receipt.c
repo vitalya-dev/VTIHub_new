@@ -124,7 +124,7 @@ static int is_space_w(wchar_t c) {
     return c == L' ' || c == L'\t' || c == L'\r' || c == L'\n' || c == 0x00A0;
 }
 
-static int parse_price(const wchar_t *raw, long long *out_kop) {
+int receipt_parse_price(const wchar_t *raw, long long *out_kop) {
     wchar_t buf[64];
     int n = 0;
     int seen_dot = 0;
@@ -189,7 +189,7 @@ static int parse_price(const wchar_t *raw, long long *out_kop) {
     return 1;
 }
 
-static int parse_qty(const wchar_t *raw, int *out_qty) {
+int receipt_parse_qty(const wchar_t *raw, int *out_qty) {
     long value = 0;
     int digits = 0;
     int i;
@@ -353,7 +353,7 @@ int receipt_parse_items(const wchar_t *text, ReceiptItem *items, int max_items,
             return 0;
         }
         if (qty_str != NULL && qty_str[0] != L'\0') {
-            if (!parse_qty(qty_str, &qty)) {
+            if (!receipt_parse_qty(qty_str, &qty)) {
                 if (err != NULL && err_cch > 0) {
                     _snwprintf(err, (size_t)err_cch, L"Строка %d: неверное количество", line_no);
                     err[err_cch - 1] = L'\0';
@@ -361,7 +361,8 @@ int receipt_parse_items(const wchar_t *text, ReceiptItem *items, int max_items,
                 return 0;
             }
         }
-        if (price_str == NULL || price_str[0] == L'\0' || !parse_price(price_str, &price_kop)) {
+        if (price_str == NULL || price_str[0] == L'\0' ||
+            !receipt_parse_price(price_str, &price_kop)) {
             if (err != NULL && err_cch > 0) {
                 _snwprintf(err, (size_t)err_cch, L"Строка %d: не удалось разобрать цену «%ls»",
                            line_no, price_str != NULL ? price_str : L"");

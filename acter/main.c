@@ -119,11 +119,11 @@ static void print_help(void) {
     console_line(L"  acter.exe --install-autostart      прописать автозагрузку с --hidden");
     console_line(L"  acter.exe --remove-autostart       убрать автозагрузку");
     console_line(L"");
-    console_line(L"Позиции: по строке «Название | Кол-во | Цена» или «Название - Цена».");
+    console_line(L"Позиции: «Название | Кол-во | Цена» или «Название - Цена» (для CLI).");
     console_line(L"Настройки — acter.ini рядом с exe: [printer] name, [hotkey] combo,");
     console_line(L"[receipt] company/address/phone/footer.");
-    console_line(L"В окне: Tab/Shift+Tab — переход по полям, Enter в позициях — новая строка,");
-    console_line(L"Ctrl+Enter или F5 — печать акта.");
+    console_line(L"В окне: Tab/Shift+Tab — переход по полям; Enter: Название → Кол-во → Цена");
+    console_line(L"→ добавить; F2/двойной клик — изменить, Delete — удалить; Ctrl+Enter/F5 — печать.");
 }
 
 /* ---------- аргументы ---------- */
@@ -206,6 +206,16 @@ static void now_date(wchar_t *out, int cch) {
     out[cch - 1] = L'\0';
 }
 
+static void update_date_label(void) {
+    wchar_t date[64];
+    wchar_t text[128];
+
+    now_date(date, 64);
+    _snwprintf(text, 128, L"Дата: %ls", date);
+    text[127] = L'\0';
+    SetWindowTextW(g_app.h_date, text);
+}
+
 /* ---------- заполнение данных акта ---------- */
 
 static int fill_receipt(const Args *args, Receipt *r, int demo_defaults, wchar_t *err,
@@ -267,30 +277,14 @@ static unsigned __stdcall print_worker(void *param) {
 
 static void start_print(void) {
     wchar_t date[64];
-    wchar_t items_text[ITEMS_MAX];
     wchar_t printer[PRINTER_NAME_MAX];
-    wchar_t err[256];
-    PrintJob *job;
     Receipt tmp;
+    PrintJob *job;
 
-    GetWindowTextW(g_app.h_date, date, 64);
-    wstr_trim(date);
-    if (date[0] == L'\0') {
-        ui_set_status(L"Укажите дату", STATUS_KIND_ERROR);
-        SetFocus(g_app.h_date);
-        return;
-    }
-    GetWindowTextW(g_app.h_items, items_text, ITEMS_MAX);
-    wstr_strip_cr(items_text);
-    wstr_trim(items_text);
-    if (!receipt_parse_items(items_text, tmp.items, RECEIPT_MAX_ITEMS, &tmp.item_count,
-                             &tmp.total_kop, err, 256)) {
-        wchar_t text[400];
-
-        _snwprintf(text, 400, L"Ошибка: %ls", err);
-        text[399] = L'\0';
-        ui_set_status(text, STATUS_KIND_ERROR);
-        SetFocus(g_app.h_items);
+    now_date(date, 64);
+    if (!ui_get_items(tmp.items, &tmp.item_count, &tmp.total_kop)) {
+        ui_set_status(L"Добавьте хотя бы одну позицию", STATUS_KIND_ERROR);
+        SetFocus(g_app.h_name);
         return;
     }
     if (!resolve_printer(printer, PRINTER_NAME_MAX)) {
@@ -411,9 +405,9 @@ static void show_app_window(HWND hwnd) {
     }
     SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
     SetForegroundWindow(hwnd);
-    if (!was_visible && g_app.h_items != NULL) {
-        SetFocus(g_app.h_items);
-        SendMessageW(g_app.h_items, EM_SETSEL, 0, -1);
+    if (!was_visible && g_app.h_name != NULL) {
+        SetFocus(g_app.h_name);
+        SendMessageW(g_app.h_name, EM_SETSEL, 0, -1);
     }
 }
 
@@ -514,10 +508,6 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         }
-        if (id == IDC_ITEMS && code == EN_CHANGE) {
-            ui_update_total();
-            return 0;
-        }
         break;
     }
 
@@ -555,11 +545,10 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP_PRINT_DONE:
         ui_set_busy(FALSE);
         if (wp != 0) {
-            wchar_t date[64];
-
-            now_date(date, 64);
-            SetWindowTextW(g_app.h_date, date);
+            update_date_label();
             ui_set_status(L"Акт напечатан", STATUS_KIND_OK);
+            SetFocus(g_app.h_name);
+            SendMessageW(g_app.h_name, EM_SETSEL, 0, -1);
         } else {
             wchar_t text[600];
 
@@ -669,13 +658,11 @@ static int run_gui(HINSTANCE inst, int show) {
         return 1;
     }
 
-    /* Дата по умолчанию — текущая. */
+    /* Дата — метка, на чеке всегда текущее время. */
     {
-        wchar_t date[64];
-
-        now_date(date, 64);
-        SetWindowTextW(g_app.h_date, date);
-        SetFocus(g_app.h_items);
+        update_date_label();
+        SetFocus(g_app.h_name);
+        SendMessageW(g_app.h_name, EM_SETSEL, 0, -1);
     }
 
     {
@@ -713,6 +700,20 @@ static int run_gui(HINSTANCE inst, int show) {
     UpdateWindow(hwnd);
 
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
+        if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN &&
+            (GetKeyState(VK_CONTROL) & 0x8000) == 0) {
+            HWND focus = GetFocus();
+
+            if (focus == g_app.h_btn) {
+                if (!g_app.busy) {
+                    start_print();
+                }
+                continue;
+            }
+            if (ui_handle_enter()) {
+                continue;
+            }
+        }
         if (hotkeys != NULL && TranslateAcceleratorW(hwnd, hotkeys, &msg) != 0) {
             continue;
         }
