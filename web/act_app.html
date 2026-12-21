@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+		/>
+		<title>Акт выполненных работ</title>
+		<link rel="stylesheet" href="ticket_app.css" />
+		<link rel="stylesheet" href="act_app.css" />
+	</head>
+	<body>
+		<div class="ticket-container">
+			<div class="top-bar">
+				<div
+					id="botStatus"
+					class="bot-status"
+					title="Статус бота: неизвестно"
+					aria-label="Статус бота: неизвестно"
+				></div>
+			</div>
+
+			<div class="header-wrap">
+				<div class="header">🧾 Акт выполненных работ</div>
+			</div>
+
+			<div class="act-date-hint" id="actDate"></div>
+
+			<div class="input-group">
+				<label for="itemName">📝 Название позиции</label>
+				<input
+					type="text"
+					id="itemName"
+					placeholder="Например: Установка ПО"
+					inputmode="text"
+					enterkeyhint="next"
+					autocapitalize="sentences"
+					aria-label="Название позиции"
+				/>
+			</div>
+
+			<div class="act-row">
+				<div class="input-group act-qty">
+					<label for="itemQty">🔢 Кол-во</label>
+					<input
+						type="text"
+						id="itemQty"
+						value="1"
+						inputmode="numeric"
+						enterkeyhint="next"
+						aria-label="Количество"
+					/>
+				</div>
+				<div class="input-group act-price">
+					<label for="itemPrice">💰 Цена, руб.</label>
+					<input
+						type="text"
+						id="itemPrice"
+						placeholder="1250"
+						inputmode="decimal"
+						enterkeyhint="done"
+						aria-label="Цена в рублях"
+					/>
+				</div>
+			</div>
+
+			<button type="button" class="add-item-btn" id="addItemBtn">
+				➕ Добавить позицию
+			</button>
+
+			<div class="act-items" id="actItems"></div>
+
+			<div class="act-total">
+				<span>ИТОГО:</span>
+				<span id="actTotal">0 руб.</span>
+			</div>
+
+			<div class="form-actions">
+				<button type="button" class="cancel-btn" aria-label="Отмена">
+					Отмена
+				</button>
+				<button type="button" class="send-btn" aria-label="Отправить">
+					Отправить
+				</button>
+			</div>
+
+			<div id="error-message" class="error-message"></div>
+		</div>
+
+		<script src="https://telegram.org/js/telegram-web-app.js"></script>
+		<script src="act_app.js"></script>
+	</body>
+</html>

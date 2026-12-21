@@ -12,11 +12,13 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 DEFAULT_WEB_APP_URL = "https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.html"
+DEFAULT_ACT_APP_URL = "https://vitalya-dev.github.io/VTIHub_new/web/act_app.html"
 DEFAULT_HEARTBEAT_URL = "https://vtihub.vitalya-dev.workers.dev/heartbeat"
 DEFAULT_STATE_SECRET = "your_very_secret_and_unique_key_here"
 DEFAULT_OFFLINE_HOST = "127.0.0.1"
 DEFAULT_OFFLINE_PORT = 8765
 DEFAULT_LABELER_PATH = str(BASE_DIR / "labeler" / "labeler.exe")
+DEFAULT_ACTER_PATH = str(BASE_DIR / "acter" / "acter.exe")
 
 
 @dataclass(frozen=True)
@@ -27,9 +29,11 @@ class Settings:
     printer_name: str = ""
     sumatra_path: str = ""
     labeler_path: str = DEFAULT_LABELER_PATH
+    acter_path: str = DEFAULT_ACTER_PATH
     channel_id: str = ""
     db_path: str = ""
     web_app_url: str = DEFAULT_WEB_APP_URL
+    act_app_url: str = DEFAULT_ACT_APP_URL
     heartbeat_url: str = DEFAULT_HEARTBEAT_URL
     cache_dir: Path = BASE_DIR / "pdf_cache"
     state_dir: Path = BASE_DIR / "bot_data"
@@ -94,6 +98,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Path to labeler.exe for direct TSPL printing (or VTIHUB_LABELER)",
     )
+    parser.add_argument(
+        "--acter",
+        dest="acter_path",
+        default=None,
+        help="Path to acter.exe for act printing (or VTIHUB_ACTER)",
+    )
     parser.add_argument("--channel", dest="channel_id", default=None, help="Target Channel ID (e.g. -1001234567890)")
     parser.add_argument("--db", dest="db_path", default=None, help="Path to the SQLite database on Samba share")
     parser.add_argument(
@@ -131,9 +141,11 @@ def load_settings(argv: list[str] | None = None) -> Settings:
         printer_name=pick(args.printer_name, "VTIHUB_PRINTER"),
         sumatra_path=pick(None, "VTIHUB_SUMATRA_PATH"),
         labeler_path=pick(args.labeler_path, "VTIHUB_LABELER") or DEFAULT_LABELER_PATH,
+        acter_path=pick(args.acter_path, "VTIHUB_ACTER") or DEFAULT_ACTER_PATH,
         channel_id=pick(args.channel_id, "VTIHUB_CHANNEL"),
         db_path=pick(args.db_path, "VTIHUB_DB"),
         web_app_url=_env("VTIHUB_WEB_APP_URL", DEFAULT_WEB_APP_URL),
+        act_app_url=_env("VTIHUB_ACT_APP_URL", DEFAULT_ACT_APP_URL),
         heartbeat_url=_env("VTIHUB_HEARTBEAT_URL", DEFAULT_HEARTBEAT_URL),
         cache_dir=Path(_env("VTIHUB_CACHE_DIR", str(BASE_DIR / "pdf_cache"))),
         state_dir=Path(_env("VTIHUB_STATE_DIR", str(BASE_DIR / "bot_data"))),

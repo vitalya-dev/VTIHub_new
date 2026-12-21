@@ -13,6 +13,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
 from . import offline_server
+from .acts import register_act_print_handler
 from .config import Settings, load_settings
 from .handlers import register_handlers
 from .heartbeat import heartbeat_loop
@@ -60,6 +61,7 @@ def build_dispatcher(settings: Settings) -> Dispatcher:
         settings.sumatra_path,
         settings.labeler_path,
     )
+    register_act_print_handler(dp, settings.acter_path, settings.cache_dir)
 
     background_tasks: list[asyncio.Task] = []
 

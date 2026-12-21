@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -17,8 +18,15 @@ from aiogram.types import (
     WebAppInfo,
 )
 
+from .acts import (
+    ActError,
+    build_act_caption,
+    build_act_keyboard,
+    parse_act_payload,
+    save_act,
+)
 from .config import Settings
-from .formatting import format_phone_number, get_phone_hashtag
+from .formatting import escape_html, format_phone_number, get_phone_hashtag
 from .printing import LabelPayload
 from .tickets import build_caption, build_keyboard, prepare_ticket_document, send_ticket
 
@@ -39,7 +47,13 @@ def register_handlers(dp, settings: Settings) -> None:
             text="📄 Новая Заявка",
             web_app=WebAppInfo(url=settings.web_app_url),
         )
-        keyboard = ReplyKeyboardMarkup(keyboard=[[web_app_btn]], resize_keyboard=True)
+        act_app_btn = KeyboardButton(
+            text="🧾 Акт выполненных работ",
+            web_app=WebAppInfo(url=settings.act_app_url),
+        )
+        keyboard = ReplyKeyboardMarkup(
+            keyboard=[[web_app_btn], [act_app_btn]], resize_keyboard=True
+        )
         await message.answer("🐶", reply_markup=keyboard)
 
     @dp.message(F.text)
@@ -61,14 +75,29 @@ def register_handlers(dp, settings: Settings) -> None:
 
         try:
             parsed_data = json.loads(message.web_app_data.data)
-            raw_phone = parsed_data.get("phone", "N/A")
-            formatted_phone = format_phone_number(raw_phone)
-            description = parsed_data.get("description", "Нет описания")
-
             user = message.from_user
             operator_name = (
                 f"@{user.username}" if user.username else (user.first_name or "Неизвестный оператор")
             )
+
+            if parsed_data.get("app_origin") == "act":
+                try:
+                    act = parse_act_payload(parsed_data)
+                    act_id = await asyncio.to_thread(save_act, settings.cache_dir, act)
+                except ActError as e:
+                    await message.answer(f"❌ {escape_html(str(e))}")
+                    return
+                caption = build_act_caption(act, operator_name)
+                await message.answer(
+                    caption,
+                    reply_markup=build_act_keyboard(act_id),
+                    disable_web_page_preview=True,
+                )
+                return
+
+            raw_phone = parsed_data.get("phone", "N/A")
+            formatted_phone = format_phone_number(raw_phone)
+            description = parsed_data.get("description", "Нет описания")
 
             current_time = datetime.now().strftime("%Y-%m-%d %H:%M")
             stamp = datetime.now().strftime("%H%M%S")

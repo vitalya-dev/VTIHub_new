@@ -10,6 +10,7 @@ Telegram-бот приёмки техники (`@VTIHubBot`) + мини-прил
 - Отдельная фоновая задача следит за внешней SQLite-базой заявок и публикует новые кейсы в канал.
 - Кнопки `🖨️ x1/x2/x3` печатают этикетку локально: для `.prn` — скачивают TSPL-задание из Telegram и шлют raw в очередь принтера (`WritePrinter`, без драйвера и SumatraPDF); для старых PDF — TSPL через labeler или fallback PDF через SumatraPDF/PDFXCview.
 - Фронтенд (`web/ticket_app.html/css/js`) раздаётся через GitHub Pages: <https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.html>.
+- Кнопка «🧾 Акт выполненных работ» открывает `web/act_app.html`: позиции (название/кол-во/цена) и дата, бот присылает сообщение с позициями и кнопкой «🖨️ Печать», печать — `acter.exe --print` на чековый принтер (`VTIHUB_ACTER`, по умолчанию `acter/acter.exe`). В канал акты не отправляются.
 - Оффлайн-режим (`web/offline.html/css/js` + `vtihub/offline_server.py`): локальная страница в браузере для печати этикеток без интернета и Telegram.
 
 ## Структура

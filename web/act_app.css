@@ -1,0 +1,105 @@
+/* Стили страницы акта; базовые — из ticket_app.css */
+
+.act-date-hint {
+	color: var(--tg-theme-hint-color, #666);
+	font-size: 13px;
+	margin-top: -12px;
+	margin-bottom: 18px;
+}
+
+.act-row {
+	display: flex;
+	gap: 10px;
+}
+
+.act-qty {
+	flex: 1;
+}
+
+.act-price {
+	flex: 2;
+}
+
+.add-item-btn {
+	width: 100%;
+	flex: none;
+	background-color: var(
+		--tg-theme-secondary-bg-color,
+		var(--original-secondary-color)
+	);
+	color: var(--tg-theme-link-color, var(--original-primary-color));
+	border: 1px solid var(--tg-theme-hint-color, var(--original-border-color));
+	border-radius: 8px;
+	padding: 10px;
+	font-size: 15px;
+	margin-bottom: 16px;
+}
+
+.add-item-btn:active {
+	opacity: 0.7;
+}
+
+.act-items {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+.act-empty {
+	text-align: center;
+	color: var(--tg-theme-hint-color, var(--original-label-color));
+	font-size: 14px;
+	padding: 12px 0;
+}
+
+.act-item {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 10px;
+	background-color: var(--tg-theme-bg-color, var(--original-background-color));
+	border: 1px solid var(--tg-theme-hint-color, var(--original-border-color));
+	border-radius: 8px;
+	padding: 10px 12px;
+}
+
+.act-item-info {
+	flex: 1;
+	min-width: 0;
+}
+
+.act-item-name {
+	font-size: 14px;
+	word-break: break-word;
+}
+
+.act-item-calc {
+	font-size: 12px;
+	color: var(--tg-theme-hint-color, var(--original-label-color));
+	margin-top: 4px;
+}
+
+.act-item-remove {
+	flex: none;
+	width: auto;
+	background: transparent;
+	border: none;
+	color: var(
+		--tg-theme-destructive-text-color,
+		var(--original-destructive-color)
+	);
+	font-size: 18px;
+	padding: 0 4px;
+	cursor: pointer;
+}
+
+.act-total {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-size: 17px;
+	font-weight: 600;
+	padding: 10px 0;
+	border-top: 1px solid var(--tg-theme-hint-color, var(--original-border-color));
+}
