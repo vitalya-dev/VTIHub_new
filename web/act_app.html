@@ -23,6 +23,13 @@
 
 			<div class="header-wrap">
 				<div class="header">🧾 Акт выполненных работ</div>
+				<button
+					type="button"
+					class="history-toggle-btn"
+					id="openActHistoryBtn"
+				>
+					🕒 История
+				</button>
 			</div>
 
 			<div class="act-date-hint" id="actDate"></div>
@@ -86,6 +93,33 @@
 			</div>
 
 			<div id="error-message" class="error-message"></div>
+		</div>
+
+		<div id="actHistoryModal" class="modal-overlay">
+			<div class="modal-content">
+				<div class="modal-header">
+					<h3>🕒 История актов</h3>
+					<button
+						type="button"
+						class="close-modal-btn"
+						id="closeActHistoryBtn"
+					>
+						✕
+					</button>
+				</div>
+				<div class="modal-body" id="actHistoryList">
+					<div class="empty-history">История пуста</div>
+				</div>
+				<div class="modal-footer">
+					<button
+						type="button"
+						class="clear-history-btn"
+						id="clearActHistoryBtn"
+					>
+						Очистить историю
+					</button>
+				</div>
+			</div>
 		</div>
 
 		<script src="https://telegram.org/js/telegram-web-app.js"></script>
