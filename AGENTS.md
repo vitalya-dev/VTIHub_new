@@ -287,6 +287,18 @@ Start-ScheduledTask -TaskName '3'
 
 Нельзя запускать два экземпляра с одним токеном: Telegram вернёт `409 Conflict`, а старт дополнительно делает `delete_webhook(drop_pending_updates=True)`.
 
+## Чековый принтер SEWOO SLK-TL122 (USB)
+
+Локальный принтер чеков на рабочей машине (не путать с этикеточным 2120TL).
+
+- **Устройство**: `SEWOO LKT Series` (`USBPRINT\SEWOO_LKT_SERIES\...`, USB `VID_0525&PID_A700`), модель по наклейке — `SLK-TL122` (180 dpi).
+- **Драйвер**: SEWOO TECH Lite Printer Driver 4.70 (180 dpi). В установщике модели `SLK-TL122` нет — выбирается `SLK-TL120` (тот же UniDrv-драйвер, GPD `LKNEW4.GPD`). Очередь создаётся как `SLK-TL120`, порт `USBPOS0`, монитор `SWPOS Port Monitor`.
+- **203-DPI драйвер** (`THERMAL Printer 203-DPI Driver 4.70`, `LK2034.GPD`) — только для 203 dpi-версии; настройки плотности в нём тоже нет, ставить на 180 dpi-принтер не нужно (поедет геометрия).
+- **Плотность**: в драйвере и в прошивке не настраивается (в self-test меню вместо ECO MODE выводится `SELECT BAUDRATE MODE`). Задаётся ESC/POS-командой `DC2 # n` (hex `12 23 n`): плотность = `50% + 5% * (n & 0x1F)`, максимум при `n = 31` (`1F`) → 205%. Команда `ESC 7 n1 n2 n3` (нагрев/интервал) на этом принтере визуально разницы не дала.
+- **Патч драйвера для постоянной плотности 205%**: в `C:\Windows\System32\spool\drivers\x64\3\LKNEW4.GPD` в `*Command: CmdSelect` всех опций `*Feature: PaperSize` (`*Order: DOC_SETUP.7`) прописано `*Cmd: "<12 23 1F>"`. После переустановки драйвера патч слетает — повторить и перезапустить службу Spooler.
+- **Проверка**: `Get-Printer -Name 'SLK-TL120'`, тест из Windows (`"text" | Out-Printer -Name 'SLK-TL120'`); raw-печать через `WritePrinter` с `datatype RAW` (например, `DC2 # 31` + текст в CP866 после `ESC t 17`) для проверки плотности/кириллицы.
+- **Self-test**: выключить, зажать FEED, включить; в меню `SELECT MODE BY BUTTON` не выбирать baudrate (подождать 5–6 секунд для выхода).
+
 ## Правила разработки
 
 - **Не коммитить секреты.** Токен только в `.env`. Если токен попал в git — его нужно перевыпустить у @BotFather.
