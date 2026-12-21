@@ -7,16 +7,24 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import os
 import re
+import zlib
 from dataclasses import dataclass
 from datetime import datetime
 
 from aiogram import Bot, F
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    WebAppInfo,
+)
 
 from .formatting import escape_html
 from .printing import PRINT_LOCK
@@ -134,6 +142,23 @@ def parse_act_json_bytes(data: bytes) -> Act:
     return parse_act_payload(raw)
 
 
+def encode_act_param(act: Act) -> str:
+    """Сжать акт в компактную строку для query-параметра страницы редактирования."""
+    compact = {
+        "d": act.date,
+        "i": [[item.name, item.qty, item.price_kop] for item in act.items],
+    }
+    raw = json.dumps(compact, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    packed = zlib.compress(raw, 9)
+    return base64.urlsafe_b64encode(packed).decode("ascii").rstrip("=")
+
+
+def build_edit_url(act: Act, act_app_url: str) -> str:
+    """URL Web App для правки акта: та же страница, данные в query-параметре ``act``."""
+    sep = "&" if "?" in act_app_url else "?"
+    return f"{act_app_url}{sep}act={encode_act_param(act)}"
+
+
 def build_act_caption(act: Act, operator_name: str) -> str:
     lines = [
         "🧾 <b>Акт выполненных работ</b>",
@@ -152,12 +177,13 @@ def build_act_caption(act: Act, operator_name: str) -> str:
     return "\n".join(lines)
 
 
-def build_act_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="🖨️ Печать", callback_data="print_act")]
-        ]
-    )
+def build_act_keyboard(edit_url: str = "") -> InlineKeyboardMarkup:
+    buttons = [InlineKeyboardButton(text="🖨️ Печать", callback_data="print_act")]
+    if edit_url:
+        buttons.append(
+            InlineKeyboardButton(text="✏️ Редактировать", web_app=WebAppInfo(url=edit_url))
+        )
+    return InlineKeyboardMarkup(inline_keyboard=[buttons])
 
 
 async def print_act(acter_path: str, act: Act) -> None:

@@ -58,6 +58,47 @@ function showError(message) {
 	document.getElementById("error-message").textContent = message;
 }
 
+async function loadActFromUrl() {
+	const param = new URLSearchParams(window.location.search).get("act");
+	if (!param) return;
+	try {
+		let b64 = param.replace(/-/g, "+").replace(/_/g, "/");
+		while (b64.length % 4) b64 += "=";
+		const bin = atob(b64);
+		const bytes = Uint8Array.from(bin, function (c) {
+			return c.charCodeAt(0);
+		});
+		if (typeof DecompressionStream === "undefined") {
+			throw new Error("DecompressionStream не поддерживается");
+		}
+		const stream = new Blob([bytes])
+			.stream()
+			.pipeThrough(new DecompressionStream("deflate"));
+		const jsonBytes = new Uint8Array(
+			await new Response(stream).arrayBuffer(),
+		);
+		const data = JSON.parse(new TextDecoder().decode(jsonBytes));
+		const rawItems = Array.isArray(data.i) ? data.i : [];
+		actItems = [];
+		rawItems.forEach(function (raw) {
+			if (!Array.isArray(raw) || raw.length < 3) return;
+			const name = String(raw[0] || "").trim();
+			const qty = parseInt(raw[1], 10);
+			const priceKop = parseInt(raw[2], 10);
+			if (!name || !(qty >= 1)) return;
+			if (!(priceKop >= 0)) return;
+			actItems.push({ name: name, qty: qty, priceKop: priceKop });
+		});
+		const header = document.querySelector(".header");
+		if (header) {
+			header.textContent = "🧾 Редактирование акта";
+		}
+	} catch (e) {
+		console.error("Ошибка загрузки акта из ссылки:", e);
+		showError("Не удалось загрузить акт для редактирования.");
+	}
+}
+
 function renderItems() {
 	const list = document.getElementById("actItems");
 	list.innerHTML = "";
@@ -231,7 +272,7 @@ async function checkBotStatus() {
 	}
 }
 
-document.addEventListener("DOMContentLoaded", function () {
+document.addEventListener("DOMContentLoaded", async function () {
 	document.getElementById("actDate").textContent =
 		`Дата: ${formatNow()} (подставится при отправке)`;
 
@@ -273,6 +314,7 @@ document.addEventListener("DOMContentLoaded", function () {
 		}
 	});
 
+	await loadActFromUrl();
 	renderItems();
 	checkBotStatus();
 	setInterval(checkBotStatus, 30000);
