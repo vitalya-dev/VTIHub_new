@@ -8,17 +8,17 @@
 #include "qrcodegen.h"
 #include "util.h"
 
-wchar_t g_label_font_family[LF_FACESIZE] = L"Terminus (TTF)";
-
 /* --- Геометрия этикетки, мм. Источник: vtihub/label.py --- */
 #define LABEL_W_MM 57.0
 #define LABEL_H_MM 40.0
 #define HEADER_H_MM 14.0
 #define QR_SIZE_MM 11.0
 #define QR_LEFT_MM 1.5
-/* QR по центру шапки: сверху и снизу одинаковый отступ. При 13 мм код
- * прижимался к краю на 0.5 мм и на печати обрезался сверху. */
-#define QR_TOP_MM ((HEADER_H_MM - QR_SIZE_MM) / 2.0)
+/* Сдвиг всего содержимого шапки вниз: верхний край на печати немного режется. */
+#define HEADER_TOP_SHIFT_MM 1.0
+/* QR по центру шапки с учётом сдвига: сверху и снизу одинаковый отступ. При
+ * 13 мм код прижимался к краю на 0.5 мм и на печати обрезался сверху. */
+#define QR_TOP_MM ((HEADER_H_MM - QR_SIZE_MM) / 2.0 + HEADER_TOP_SHIFT_MM)
 #define HEADER_TEXT_X_MM 15.0
 #define HEADER_PAD_MM 1.0
 #define BODY_PAD_X_MM 2.0
@@ -27,7 +27,7 @@ wchar_t g_label_font_family[LF_FACESIZE] = L"Terminus (TTF)";
 
 /* --- Кегли и интерлиньяж, pt. Источник: vtihub/label.py --- */
 #define TITLE_PT 12.0
-/* Адрес и телефон в шапке: 9 pt Terminus шире поля шапки, «Керчь» уезжала
+/* Адрес и телефон в шапке: 9 pt Consolas шире поля шапки, «Керчь» уезжала
  * за правый край. 7.5 pt укладывается с запасом. */
 #define HEADER_TEXT_PT 7.5
 #define SMALL_PT 9.0
@@ -73,7 +73,7 @@ static HFONT make_font(double size_pt, int bold, int dpi) {
     lf.lfClipPrecision = CLIP_DEFAULT_PRECIS;
     lf.lfQuality = NONANTIALIASED_QUALITY;
     lf.lfPitchAndFamily = DEFAULT_PITCH | FF_MODERN;
-    wstr_copy(lf.lfFaceName, LF_FACESIZE, g_label_font_family);
+    wstr_copy(lf.lfFaceName, LF_FACESIZE, L"Consolas");
     return CreateFontIndirectW(&lf);
 }
 
@@ -426,7 +426,7 @@ void label_draw(HDC dc, const LabelData *data, int dpi) {
     int height = mm_to_px(LABEL_H_MM, dpi);
     int header_x = mm_to_px(HEADER_TEXT_X_MM + HEADER_PAD_MM, dpi);
     int header_right = mm_to_px(LABEL_W_MM - HEADER_PAD_MM, dpi);
-    int header_y = mm_to_px(HEADER_PAD_MM, dpi);
+    int header_y = mm_to_px(HEADER_PAD_MM + HEADER_TOP_SHIFT_MM, dpi);
     int body_top = mm_to_px(BODY_TOP_MM, dpi);
     int body_left = mm_to_px(BODY_PAD_X_MM, dpi);
     int separator_y = mm_to_px(HEADER_H_MM, dpi);
@@ -533,43 +533,4 @@ void label_draw(HDC dc, const LabelData *data, int dpi) {
     DeleteObject(info_bold);
     DeleteObject(info);
     RestoreDC(dc, -1);
-}
-
-int label_load_fonts(HINSTANCE inst) {
-    HRSRC regular_info;
-    HRSRC bold_info;
-    HGLOBAL regular_handle;
-    HGLOBAL bold_handle;
-    void *regular;
-    void *bold;
-    DWORD regular_size;
-    DWORD bold_size;
-    DWORD loaded = 0;
-
-    regular_info = FindResourceW(inst, MAKEINTRESOURCEW(1), RT_RCDATA);
-    bold_info = FindResourceW(inst, MAKEINTRESOURCEW(2), RT_RCDATA);
-    if (regular_info == NULL || bold_info == NULL) {
-        wstr_copy(g_label_font_family, LF_FACESIZE, L"Consolas");
-        return 0;
-    }
-
-    regular_handle = LoadResource(inst, regular_info);
-    bold_handle = LoadResource(inst, bold_info);
-    regular = LockResource(regular_handle);
-    bold = LockResource(bold_handle);
-    regular_size = SizeofResource(inst, regular_info);
-    bold_size = SizeofResource(inst, bold_info);
-    if (regular == NULL || bold == NULL || regular_size == 0 || bold_size == 0) {
-        wstr_copy(g_label_font_family, LF_FACESIZE, L"Consolas");
-        return 0;
-    }
-
-    /* Ресурсы живут в образе exe, буфер валиден всё время работы. */
-    if (AddFontMemResourceEx(regular, regular_size, NULL, &loaded) == NULL ||
-        AddFontMemResourceEx(bold, bold_size, NULL, &loaded) == NULL) {
-        wstr_copy(g_label_font_family, LF_FACESIZE, L"Consolas");
-        return 0;
-    }
-
-    return 1;
 }

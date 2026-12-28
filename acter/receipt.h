@@ -14,6 +14,7 @@ typedef struct {
 } ReceiptItem;
 
 typedef struct {
+    wchar_t number[32];
     wchar_t date[64];
     ReceiptItem items[RECEIPT_MAX_ITEMS];
     int item_count;
@@ -36,5 +37,3 @@ int receipt_parse_price(const wchar_t *raw, long long *out_kop);
 /* Отрисовать чек (draw=TRUE) или только измерить высоту (draw=FALSE).
  * Возвращает высоту чека в пикселях при данном dpi. */
 int receipt_layout(HDC dc, const Receipt *r, const Config *cfg, int dpi, int width, BOOL draw);
-
-int receipt_load_fonts(HINSTANCE inst);

@@ -916,7 +916,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE previous, PWSTR cmdline, int show)
     (void)cmdline;
 
     parse_args(&args);
-    label_load_fonts(inst);
     g_app.inst = inst;
 
     if (args.help) {

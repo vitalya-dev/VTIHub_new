@@ -8,7 +8,6 @@ cd "$(dirname "$0")"
 CC=${CC:-x86_64-w64-mingw32-gcc}
 # MSYS2 ставит windres с префиксом, winlibs — без. Пробуем оба варианта.
 WINDRES=${WINDRES:-${CC%gcc}windres}
-FONTS_DIR=../vtihub/assets
 ICON=../labeler/labeler.ico
 BUILD=build
 
@@ -32,16 +31,13 @@ command -v "$WINDRES" >/dev/null || {
 }
 
 mkdir -p "$BUILD"
-cp "$FONTS_DIR/TerminusTTF-Regular.ttf" "$BUILD/"
-cp "$FONTS_DIR/TerminusTTF-Bold.ttf" "$BUILD/"
 cp acter.manifest "$BUILD/"
 cp "$ICON" "$BUILD/acter.ico"
 
-# Шрифты и манифест кладём в exe, чтобы получить один файл без зависимостей.
+# Манифест и иконку кладём в exe, чтобы получить один файл без зависимостей.
+# Шрифт — системный Consolas (есть в Windows), как в этикетках.
 # Предупреждение линкера про multiple non-default manifests ожидаемо.
 cat >"$BUILD/resources.rc" <<'EOF'
-1 RCDATA "TerminusTTF-Regular.ttf"
-2 RCDATA "TerminusTTF-Bold.ttf"
 1 ICON "acter.ico"
 1 24 "acter.manifest"
 EOF

@@ -49,6 +49,7 @@ typedef struct {
     wchar_t preview[MAX_PATH];
     wchar_t printer[PRINTER_NAME_MAX];
     wchar_t config[MAX_PATH];
+    wchar_t number[32];
     wchar_t date[64];
     wchar_t items[ITEMS_MAX];
     int print;
@@ -112,6 +113,7 @@ static void print_help(void) {
     console_line(L"  acter.exe --preview файл.bmp       отрисовать чек в BMP без принтера");
     console_line(L"  acter.exe --print --date \"21.12.2026 15:30\" --item \"Установка ПО | 1250\" ...");
     console_line(L"                                     сразу напечатать акт (без окна)");
+    console_line(L"  acter.exe --number 483917          номер акта (6 цифр; без него — случайный)");
     console_line(L"  acter.exe --printer \"Имя\"          выбрать принтер (локальное имя)");
     console_line(L"  acter.exe --config путь.ini        другой файл настроек");
     console_line(L"  acter.exe --dpi 180                DPI для --preview (по умолчанию 180)");
@@ -859,8 +861,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE previous, PWSTR cmdline, int show)
     (void)previous;
     (void)cmdline;
 
+    {
+        LARGE_INTEGER qpc;
+
+        QueryPerformanceCounter(&qpc);
+        srand((unsigned)(GetTickCount() ^ GetCurrentProcessId() ^ (unsigned)qpc.LowPart));
+    }
     parse_args(&args);
-    receipt_load_fonts(inst);
     g_app.inst = inst;
 
     if (args.help) {

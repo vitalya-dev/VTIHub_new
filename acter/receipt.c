@@ -6,13 +6,11 @@
 
 #include "util.h"
 
-wchar_t g_receipt_font_family[LF_FACESIZE] = L"Terminus (TTF)";
-
 /* --- Размеры и кегли чека --- */
-#define COMPANY_PT 10.5
-#define SMALL_PT 9.0
-#define BODY_PT 10.5
-#define TOTAL_PT 12.0
+#define COMPANY_PT 14.0
+#define SMALL_PT 12.5
+#define BODY_PT 14.0
+#define TOTAL_PT 15.5
 #define MARGIN_X_MM 1.5
 #define MARGIN_Y_MM 1.5
 #define FEED_MM 10.0
@@ -48,7 +46,7 @@ static HFONT make_font(double size_pt, int bold, int dpi) {
     lf.lfClipPrecision = CLIP_DEFAULT_PRECIS;
     lf.lfQuality = NONANTIALIASED_QUALITY;
     lf.lfPitchAndFamily = DEFAULT_PITCH | FF_MODERN;
-    wstr_copy(lf.lfFaceName, LF_FACESIZE, g_receipt_font_family);
+    wstr_copy(lf.lfFaceName, LF_FACESIZE, L"Consolas");
     return CreateFontIndirectW(&lf);
 }
 
@@ -638,6 +636,15 @@ static int layout_run(HDC dc, const Receipt *r, const Config *cfg, int dpi, int 
         SetTextColor(dc, RGB(0, 0, 0));
     }
 
+    /* Номер акта: #483917 в самом верху чека */
+    if (r->number[0] != L'\0') {
+        wchar_t number_line[64];
+
+        _snwprintf(number_line, 64, L"#%ls", r->number);
+        number_line[63] = L'\0';
+        wrapped_centered(&L, L.company, number_line, company_lead);
+    }
+
     /* Шапка */
     wrapped_centered(&L, L.company, cfg != NULL ? cfg->company : L"", company_lead);
     wrapped_centered(&L, L.small, cfg != NULL ? cfg->address : L"", small_lead);
@@ -744,41 +751,4 @@ int receipt_layout(HDC dc, const Receipt *r, const Config *cfg, int dpi, int wid
         dpi = 180;
     }
     return layout_run(dc, r, cfg, dpi, width, draw);
-}
-
-int receipt_load_fonts(HINSTANCE inst) {
-    HRSRC regular_info;
-    HRSRC bold_info;
-    HGLOBAL regular_handle;
-    HGLOBAL bold_handle;
-    void *regular;
-    void *bold;
-    DWORD regular_size;
-    DWORD bold_size;
-    DWORD loaded = 0;
-
-    regular_info = FindResourceW(inst, MAKEINTRESOURCEW(1), RT_RCDATA);
-    bold_info = FindResourceW(inst, MAKEINTRESOURCEW(2), RT_RCDATA);
-    if (regular_info == NULL || bold_info == NULL) {
-        wstr_copy(g_receipt_font_family, LF_FACESIZE, L"Consolas");
-        return 0;
-    }
-
-    regular_handle = LoadResource(inst, regular_info);
-    bold_handle = LoadResource(inst, bold_info);
-    regular = LockResource(regular_handle);
-    bold = LockResource(bold_handle);
-    regular_size = SizeofResource(inst, regular_info);
-    bold_size = SizeofResource(inst, bold_info);
-    if (regular == NULL || bold == NULL || regular_size == 0 || bold_size == 0) {
-        wstr_copy(g_receipt_font_family, LF_FACESIZE, L"Consolas");
-        return 0;
-    }
-
-    if (AddFontMemResourceEx(regular, regular_size, NULL, &loaded) == NULL ||
-        AddFontMemResourceEx(bold, bold_size, NULL, &loaded) == NULL) {
-        wstr_copy(g_receipt_font_family, LF_FACESIZE, L"Consolas");
-        return 0;
-    }
-    return 1;
 }

@@ -53,7 +53,9 @@ HEADER_BOTTOM = LABEL_HEIGHT - HEADER_HEIGHT
 # и на печати обрезался.
 QR_SIZE = 11 * mm
 QR_LEFT = 1.5 * mm
-QR_BOTTOM = HEADER_BOTTOM + (HEADER_HEIGHT - QR_SIZE) / 2
+# Сдвиг всего содержимого шапки вниз: верхний край на печати немного режется.
+HEADER_TOP_SHIFT = 1 * mm
+QR_BOTTOM = HEADER_BOTTOM + (HEADER_HEIGHT - QR_SIZE) / 2 - HEADER_TOP_SHIFT
 HEADER_TEXT_X = 15 * mm
 FRAME_PADDING_X = 2 * mm
 FRAME_PADDING_Y = 1 * mm
@@ -111,7 +113,7 @@ def _draw_header(canvas, doc, phone: str) -> None:
         leftPadding=1 * mm,
         bottomPadding=0,
         rightPadding=1 * mm,
-        topPadding=1 * mm,
+        topPadding=1 * mm + HEADER_TOP_SHIFT,
         showBoundary=0,
     )
     header_frame.addFromList(header_text_elements, canvas)
