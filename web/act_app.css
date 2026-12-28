@@ -72,13 +72,60 @@
 
 .act-item {
 	display: flex;
-	align-items: flex-start;
+	align-items: stretch;
 	justify-content: space-between;
-	gap: 10px;
+	gap: 8px;
 	background-color: var(--tg-theme-bg-color, var(--original-background-color));
 	border: 1px solid var(--tg-theme-hint-color, var(--original-border-color));
 	border-radius: 8px;
-	padding: 10px 12px;
+	padding: 8px;
+}
+
+.act-item-reorder {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	flex: none;
+}
+
+.act-item-btn {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0;
+	font-size: 20px;
+	line-height: 1;
+	border-radius: 8px;
+	border: 1px solid var(--tg-theme-hint-color, var(--original-border-color));
+	background-color: var(
+		--tg-theme-secondary-bg-color,
+		var(--original-secondary-color)
+	);
+	cursor: pointer;
+}
+
+.act-item-btn:active {
+	opacity: 0.7;
+}
+
+.act-item-move {
+	color: var(--tg-theme-text-color, var(--original-text-color));
+}
+
+.act-item-move:disabled {
+	opacity: 0.25;
+	cursor: default;
+}
+
+.act-item-remove {
+	flex: none;
+	align-self: stretch;
+	color: var(
+		--tg-theme-destructive-text-color,
+		var(--original-destructive-color)
+	);
 }
 
 .act-item-info {
@@ -95,45 +142,6 @@
 	font-size: 12px;
 	color: var(--tg-theme-hint-color, var(--original-label-color));
 	margin-top: 4px;
-}
-
-.act-item-actions {
-	display: flex;
-	align-items: center;
-	flex: none;
-	gap: 4px;
-}
-
-.act-item-drag,
-.act-item-remove {
-	flex: none;
-	width: auto;
-	background: transparent;
-	border: none;
-	font-size: 20px;
-	padding: 6px 8px;
-	cursor: pointer;
-}
-
-.act-item-drag {
-	color: var(--tg-theme-hint-color, var(--original-label-color));
-	touch-action: none;
-	cursor: grab;
-	user-select: none;
-	-webkit-user-select: none;
-}
-
-.act-item-remove {
-	color: var(
-		--tg-theme-destructive-text-color,
-		var(--original-destructive-color)
-	);
-}
-
-.act-item.dragging {
-	opacity: 0.5;
-	border-style: dashed;
-	pointer-events: none;
 }
 
 .act-total {
