@@ -97,18 +97,38 @@
 	margin-top: 4px;
 }
 
+.act-item-actions {
+	display: flex;
+	align-items: center;
+	flex: none;
+	gap: 2px;
+}
+
+.act-item-move,
 .act-item-remove {
 	flex: none;
 	width: auto;
 	background: transparent;
 	border: none;
+	font-size: 18px;
+	padding: 0 4px;
+	cursor: pointer;
+}
+
+.act-item-move {
+	color: var(--tg-theme-text-color, var(--original-text-color));
+}
+
+.act-item-move:disabled {
+	opacity: 0.25;
+	cursor: default;
+}
+
+.act-item-remove {
 	color: var(
 		--tg-theme-destructive-text-color,
 		var(--original-destructive-color)
 	);
-	font-size: 18px;
-	padding: 0 4px;
-	cursor: pointer;
 }
 
 .act-total {

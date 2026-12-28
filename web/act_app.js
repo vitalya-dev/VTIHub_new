@@ -341,6 +341,15 @@ function showError(message) {
 	document.getElementById("error-message").textContent = message;
 }
 
+function moveItem(index, delta) {
+	const target = index + delta;
+	if (target < 0 || target >= actItems.length) return;
+	const tmp = actItems[index];
+	actItems[index] = actItems[target];
+	actItems[target] = tmp;
+	renderItems();
+}
+
 function renderItems() {
 	const list = document.getElementById("actItems");
 	list.innerHTML = "";
@@ -372,6 +381,29 @@ function renderItems() {
 		info.appendChild(name);
 		info.appendChild(calc);
 
+		const actions = document.createElement("div");
+		actions.className = "act-item-actions";
+
+		const upBtn = document.createElement("button");
+		upBtn.type = "button";
+		upBtn.className = "act-item-move";
+		upBtn.setAttribute("aria-label", "Переместить выше");
+		upBtn.textContent = "↑";
+		upBtn.disabled = index === 0;
+		upBtn.addEventListener("click", function () {
+			moveItem(index, -1);
+		});
+
+		const downBtn = document.createElement("button");
+		downBtn.type = "button";
+		downBtn.className = "act-item-move";
+		downBtn.setAttribute("aria-label", "Переместить ниже");
+		downBtn.textContent = "↓";
+		downBtn.disabled = index === actItems.length - 1;
+		downBtn.addEventListener("click", function () {
+			moveItem(index, 1);
+		});
+
 		const removeBtn = document.createElement("button");
 		removeBtn.type = "button";
 		removeBtn.className = "act-item-remove";
@@ -382,8 +414,11 @@ function renderItems() {
 			renderItems();
 		});
 
+		actions.appendChild(upBtn);
+		actions.appendChild(downBtn);
+		actions.appendChild(removeBtn);
 		row.appendChild(info);
-		row.appendChild(removeBtn);
+		row.appendChild(actions);
 		list.appendChild(row);
 	});
 
