@@ -12,7 +12,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 DEFAULT_WEB_APP_URL = "https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.html"
-DEFAULT_ACT_APP_URL = "https://vitalya-dev.github.io/VTIHub_new/web/act_app.html?v=5"
+DEFAULT_ACT_APP_URL = "https://vitalya-dev.github.io/VTIHub_new/web/act_app.html?v=6"
 DEFAULT_HEARTBEAT_URL = "https://vtihub.vitalya-dev.workers.dev/heartbeat"
 DEFAULT_ACTS_URL = "https://vtihub.vitalya-dev.workers.dev"
 DEFAULT_STATE_SECRET = "your_very_secret_and_unique_key_here"
