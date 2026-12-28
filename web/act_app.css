@@ -101,27 +101,26 @@
 	display: flex;
 	align-items: center;
 	flex: none;
-	gap: 2px;
+	gap: 4px;
 }
 
-.act-item-move,
+.act-item-drag,
 .act-item-remove {
 	flex: none;
 	width: auto;
 	background: transparent;
 	border: none;
-	font-size: 18px;
-	padding: 0 4px;
+	font-size: 20px;
+	padding: 6px 8px;
 	cursor: pointer;
 }
 
-.act-item-move {
-	color: var(--tg-theme-text-color, var(--original-text-color));
-}
-
-.act-item-move:disabled {
-	opacity: 0.25;
-	cursor: default;
+.act-item-drag {
+	color: var(--tg-theme-hint-color, var(--original-label-color));
+	touch-action: none;
+	cursor: grab;
+	user-select: none;
+	-webkit-user-select: none;
 }
 
 .act-item-remove {
@@ -129,6 +128,12 @@
 		--tg-theme-destructive-text-color,
 		var(--original-destructive-color)
 	);
+}
+
+.act-item.dragging {
+	opacity: 0.5;
+	border-style: dashed;
+	pointer-events: none;
 }
 
 .act-total {

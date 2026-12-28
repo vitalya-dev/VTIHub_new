@@ -341,12 +341,62 @@ function showError(message) {
 	document.getElementById("error-message").textContent = message;
 }
 
-function moveItem(index, delta) {
-	const target = index + delta;
-	if (target < 0 || target >= actItems.length) return;
-	const tmp = actItems[index];
-	actItems[index] = actItems[target];
-	actItems[target] = tmp;
+let dragState = null;
+
+function startItemDrag(event, handle, row) {
+	if (event.pointerType === "mouse" && event.button !== 0) return;
+	const list = document.getElementById("actItems");
+	event.preventDefault();
+	dragState = {
+		pointerId: event.pointerId,
+		handle: handle,
+		row: row,
+		list: list,
+	};
+	row.classList.add("dragging");
+	try {
+		handle.setPointerCapture(event.pointerId);
+	} catch (e) {
+		console.warn("setPointerCapture:", e);
+	}
+}
+
+function moveItemDrag(event) {
+	if (!dragState || event.pointerId !== dragState.pointerId) return;
+	event.preventDefault();
+	const row = dragState.row;
+	const list = dragState.list;
+	const el = document.elementFromPoint(event.clientX, event.clientY);
+	const target = el && el.closest ? el.closest(".act-item") : null;
+	if (target && target !== row && list.contains(target)) {
+		const rect = target.getBoundingClientRect();
+		const after = event.clientY > rect.top + rect.height / 2;
+		list.insertBefore(row, after ? target.nextSibling : target);
+	}
+	const margin = 70;
+	if (event.clientY < margin) {
+		window.scrollBy(0, -12);
+	} else if (event.clientY > window.innerHeight - margin) {
+		window.scrollBy(0, 12);
+	}
+}
+
+function endItemDrag(event) {
+	if (!dragState || event.pointerId !== dragState.pointerId) return;
+	const state = dragState;
+	dragState = null;
+	state.row.classList.remove("dragging");
+	try {
+		state.handle.releasePointerCapture(event.pointerId);
+	} catch (e) {
+		// указатель уже отпущен
+	}
+	const order = Array.from(state.list.querySelectorAll(".act-item"))
+		.map(function (el) {
+			return el._actItem;
+		})
+		.filter(Boolean);
+	if (order.length === actItems.length) actItems = order;
 	renderItems();
 }
 
@@ -364,6 +414,7 @@ function renderItems() {
 	actItems.forEach(function (item, index) {
 		const row = document.createElement("div");
 		row.className = "act-item";
+		row._actItem = item;
 
 		const info = document.createElement("div");
 		info.className = "act-item-info";
@@ -384,25 +435,17 @@ function renderItems() {
 		const actions = document.createElement("div");
 		actions.className = "act-item-actions";
 
-		const upBtn = document.createElement("button");
-		upBtn.type = "button";
-		upBtn.className = "act-item-move";
-		upBtn.setAttribute("aria-label", "Переместить выше");
-		upBtn.textContent = "↑";
-		upBtn.disabled = index === 0;
-		upBtn.addEventListener("click", function () {
-			moveItem(index, -1);
+		const dragHandle = document.createElement("button");
+		dragHandle.type = "button";
+		dragHandle.className = "act-item-drag";
+		dragHandle.setAttribute("aria-label", "Перетащить позицию");
+		dragHandle.textContent = "☰";
+		dragHandle.addEventListener("pointerdown", function (event) {
+			startItemDrag(event, dragHandle, row);
 		});
-
-		const downBtn = document.createElement("button");
-		downBtn.type = "button";
-		downBtn.className = "act-item-move";
-		downBtn.setAttribute("aria-label", "Переместить ниже");
-		downBtn.textContent = "↓";
-		downBtn.disabled = index === actItems.length - 1;
-		downBtn.addEventListener("click", function () {
-			moveItem(index, 1);
-		});
+		dragHandle.addEventListener("pointermove", moveItemDrag);
+		dragHandle.addEventListener("pointerup", endItemDrag);
+		dragHandle.addEventListener("pointercancel", endItemDrag);
 
 		const removeBtn = document.createElement("button");
 		removeBtn.type = "button";
@@ -414,8 +457,7 @@ function renderItems() {
 			renderItems();
 		});
 
-		actions.appendChild(upBtn);
-		actions.appendChild(downBtn);
+		actions.appendChild(dragHandle);
 		actions.appendChild(removeBtn);
 		row.appendChild(info);
 		row.appendChild(actions);
