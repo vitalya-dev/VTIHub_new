@@ -10,7 +10,7 @@ Telegram-бот приёмки техники (`@VTIHubBot`) + мини-прил
 - Отдельная фоновая задача следит за внешней SQLite-базой заявок и публикует новые кейсы в канал.
 - Кнопки `🖨️ x1/x2/x3` печатают этикетку локально: для `.prn` — скачивают TSPL-задание из Telegram и шлют raw в очередь принтера (`WritePrinter`, без драйвера и SumatraPDF); для старых PDF — TSPL через labeler или fallback PDF через SumatraPDF/PDFXCview.
 - Фронтенд (`web/ticket_app.html/css/js`) раздаётся через GitHub Pages: <https://vitalya-dev.github.io/VTIHub_new/web/ticket_app.html>.
-- Кнопка «🧾 Акт выполненных работ» открывает `web/act_app.html`: позиции (название/кол-во/цена) и дата, бот присылает JSON-документ `act_*.json` с позициями в caption и кнопками «🖨️ Печать» и «✏️ Редактировать». Редактирование открывает ту же страницу с query-параметром `act=<base64url(zlib(json))>`, где старые позиции уже в списке; после правки — снова «Отправить». В форме есть история актов в `localStorage` (`actHistory`, последние 20): клик по записи подставляет её позиции в список. Печать — `acter.exe --print` на чековый принтер (`VTIHUB_ACTER`, по умолчанию `acter/acter.exe`); JSON скачивается из сообщения, от `pdf_cache` печать не зависит. В канал акты не отправляются.
+- Кнопка «🧾 Акт выполненных работ» открывает `web/act_app.html`: позиции (название/кол-во/цена) и дата, бот присылает JSON-документ `act_*.json` с позициями в caption и кнопкой «🖨️ Печать». Каждый отправленный акт сохраняется ботом в общую базу Cloudflare D1 через воркер (`POST /acts`); ошибка сохранения не мешает отправке. История в форме грузится из базы (`GET /acts`, поиск `?q=`), у записи есть «🆕 Создать на основе» (копирует позиции в форму, дата при отправке — текущая) и «🗑» (удаление). Если база недоступна — fallback на локальную историю в `localStorage` (`actHistory`, последние 20). API воркера открыт по URL, без секретов. Печать — `acter.exe --print` на чековый принтер (`VTIHUB_ACTER`, по умолчанию `acter/acter.exe`); JSON скачивается из сообщения, от `pdf_cache` печать не зависит. В канал акты не отправляются.
 - Оффлайн-режим (`web/offline.html/css/js` + `vtihub/offline_server.py`): локальная страница в браузере для печати этикеток без интернета и Telegram.
 
 ## Структура
@@ -38,10 +38,11 @@ vtihub/
   offline_server.py     локальный aiohttp-сервер оффлайн-печати
   app.py                dispatcher, startup/shutdown, retry, очистка кэша
   assets/
-    consola.ttf         шрифт этикетки (PDF)
-    consolab.ttf        жирный шрифт этикетки (PDF)
-    TerminusTTF-Regular.ttf  шрифт, встраиваемый в labeler.exe
-    TerminusTTF-Bold.ttf     жирный шрифт для labeler.exe
+    consola.ttf         шрифт этикетки и акта (PDF; labeler/acter — системный Consolas)
+    consolab.ttf        жирный шрифт этикетки и акта
+    TerminusTTF-Regular.ttf  старый шрифт (не используется)
+    TerminusTTF-Bold.ttf     старый шрифт (не используется)
+worker/                 Cloudflare Worker: heartbeat/status + API актов в D1 (деплой в дашборде)
 labeler/                нативная утилита печати (C, Win32 + GDI), отдельный exe
   main.c                WinMain, разбор аргументов, поток печати
   ui.c                  окно и контролы
@@ -145,8 +146,8 @@ labeler.exe --tspl out.prn --phone 89991234567 --client "@ivan" --time "2026-12-
   запирает фокус.
 - Геометрия и кегли перенесены из `vtihub/label.py`; расхождения сверены по координатам
   текста в `test_label.pdf` (`pdftotext -bbox`). При правке вёрстки менять оба места.
-- Шрифты Terminus TTF встроены в exe ресурсами (`RCDATA` 1 и 2) и грузятся
-  `AddFontMemResourceEx`; при неудаче — fallback на Consolas.
+- Шрифт этикетки — системный Consolas (тот же, что в PDF-версии); в exe шрифты
+  не встраиваются.
 - Иконка `labeler.ico` встроена ресурсом `1 ICON` и грузится `LoadImageW`
   отдельно для большого и малого размера; при неудаче — стандартная иконка Windows.
 - Горячая клавиша — глобальный `RegisterHotKey` по `[hotkey] combo` из `labeler.ini`

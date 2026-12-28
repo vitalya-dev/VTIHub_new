@@ -11,6 +11,36 @@ const HISTORY_KEY = "actHistory";
 const HISTORY_LIMIT = 20;
 
 let actItems = [];
+// null — локальная история из localStorage; массив — акты из общей базы (D1).
+let remoteHistory = null;
+let historySearchQuery = "";
+let historySearchTimer = null;
+
+async function fetchRemoteActs(query) {
+	let url = `${WORKER_URL}/acts?limit=50`;
+	if (query) url += `&q=${encodeURIComponent(query)}`;
+	const response = await fetch(url);
+	if (!response.ok) throw new Error(`HTTP ${response.status}`);
+	const data = await response.json();
+	if (!data || !Array.isArray(data.acts)) throw new Error("некорректный ответ");
+	return data.acts;
+}
+
+async function deleteRemoteAct(id) {
+	if (!confirm("Удалить акт из общей базы?")) return;
+	try {
+		const response = await fetch(`${WORKER_URL}/acts/${id}`, {
+			method: "DELETE",
+		});
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		showError("");
+	} catch (e) {
+		console.error("Не удалось удалить акт из базы:", e);
+		showError("Не удалось удалить акт из базы.");
+		return;
+	}
+	await refreshActHistory();
+}
 
 function readActHistory() {
 	try {
@@ -66,24 +96,65 @@ function saveActToHistory() {
 	writeActHistory(history);
 }
 
-function loadActHistoryEntry(index) {
-	const history = readActHistory();
-	const entry = history[index];
-	if (!entry || !Array.isArray(entry.items)) return;
-	actItems = entry.items
+function normalizeActItems(items) {
+	return (Array.isArray(items) ? items : [])
 		.filter(function (item) {
-			return item && item.name && item.qty >= 1 && item.priceKop >= 0;
+			if (!item || !item.name) return false;
+			const qty = parseInt(item.qty, 10);
+			const rawPrice =
+				item.priceKop !== undefined ? item.priceKop : item.price_kop;
+			const priceKop = parseInt(rawPrice, 10);
+			return qty >= 1 && priceKop >= 0;
 		})
 		.map(function (item) {
+			const rawPrice =
+				item.priceKop !== undefined ? item.priceKop : item.price_kop;
 			return {
 				name: String(item.name),
 				qty: parseInt(item.qty, 10),
-				priceKop: parseInt(item.priceKop, 10),
+				priceKop: parseInt(rawPrice, 10),
 			};
-		});
+		})
+		.slice(0, MAX_ITEMS);
+}
+
+function createActFromEntry(entry) {
+	if (!entry) return;
+	const items = normalizeActItems(entry.items);
+	if (items.length === 0) {
+		showError("В записи нет корректных позиций.");
+		return;
+	}
+	actItems = items;
 	renderItems();
 	closeActHistoryModal();
 	showError("");
+}
+
+function deleteLocalHistoryEntry(index) {
+	if (!confirm("Удалить акт из локальной истории?")) return;
+	const history = readActHistory();
+	history.splice(index, 1);
+	writeActHistory(history);
+	renderActHistory();
+}
+
+async function refreshActHistory() {
+	const list = document.getElementById("actHistoryList");
+	if (list) {
+		list.innerHTML = "";
+		const loading = document.createElement("div");
+		loading.className = "empty-history";
+		loading.textContent = "Загрузка...";
+		list.appendChild(loading);
+	}
+	try {
+		remoteHistory = await fetchRemoteActs(historySearchQuery);
+	} catch (e) {
+		console.warn("База актов недоступна, показываю локальную историю:", e);
+		remoteHistory = null;
+	}
+	renderActHistory();
 }
 
 function renderActHistory() {
@@ -91,53 +162,124 @@ function renderActHistory() {
 	if (!list) return;
 	list.innerHTML = "";
 
-	const history = readActHistory();
-	if (history.length === 0) {
+	const query = historySearchQuery.trim().toLowerCase();
+	let entries;
+
+	if (remoteHistory !== null) {
+		entries = remoteHistory.map(function (act) {
+			const items = normalizeActItems(act.items);
+			return {
+				id: act.id,
+				date: act.act_date || "",
+				operator: act.operator || "",
+				items: items,
+				totalKop:
+					typeof act.total_kop === "number"
+						? act.total_kop
+						: items.reduce(function (sum, item) {
+								return sum + item.qty * item.priceKop;
+							}, 0),
+				remote: true,
+			};
+		});
+	} else {
+		entries = readActHistory().map(function (entry, index) {
+			const items = normalizeActItems(entry.items);
+			const totalKop =
+				typeof entry.totalKop === "number"
+					? entry.totalKop
+					: items.reduce(function (sum, item) {
+							return sum + item.qty * item.priceKop;
+						}, 0);
+			return {
+				id: index,
+				date: entry.date || "",
+				operator: "",
+				items: items,
+				totalKop: totalKop,
+				remote: false,
+			};
+		});
+		if (query) {
+			entries = entries.filter(function (entry) {
+				if (entry.date.toLowerCase().includes(query)) return true;
+				return entry.items.some(function (item) {
+					return item.name.toLowerCase().includes(query);
+				});
+			});
+		}
+	}
+
+	const clearBtn = document.getElementById("clearActHistoryBtn");
+	if (clearBtn) {
+		clearBtn.style.display = remoteHistory !== null ? "none" : "";
+	}
+
+	if (entries.length === 0) {
 		const empty = document.createElement("div");
 		empty.className = "empty-history";
-		empty.textContent = "История пуста";
+		empty.textContent = query ? "Ничего не найдено" : "История пуста";
 		list.appendChild(empty);
 		return;
 	}
 
-	history.forEach(function (entry, index) {
-		const items = Array.isArray(entry.items) ? entry.items : [];
-		const totalKop =
-			typeof entry.totalKop === "number"
-				? entry.totalKop
-				: items.reduce(function (sum, item) {
-						return sum + item.qty * item.priceKop;
-					}, 0);
-
+	entries.forEach(function (entry) {
 		const row = document.createElement("div");
 		row.className = "history-item";
 
 		const dateDiv = document.createElement("div");
 		dateDiv.className = "history-date";
+		const operatorPrefix = entry.operator ? `${entry.operator} • ` : "";
 		dateDiv.textContent =
-			`${entry.date || ""} • ${items.length} поз. • ` +
-			`${formatMoney(totalKop)} руб.`;
+			`${operatorPrefix}${entry.date} • ${entry.items.length} поз. • ` +
+			`${formatMoney(entry.totalKop)} руб.`;
 
 		const textDiv = document.createElement("div");
 		textDiv.className = "history-text";
-		textDiv.textContent = items
+		textDiv.textContent = entry.items
 			.map(function (item) {
 				return item.qty > 1 ? `${item.name} ×${item.qty}` : item.name;
 			})
 			.join(", ");
 
+		const actions = document.createElement("div");
+		actions.className = "history-actions";
+
+		const createBtn = document.createElement("button");
+		createBtn.type = "button";
+		createBtn.className = "history-action-btn";
+		createBtn.textContent = "🆕 Создать на основе";
+		createBtn.addEventListener("click", function (event) {
+			event.stopPropagation();
+			createActFromEntry(entry);
+		});
+
+		const deleteBtn = document.createElement("button");
+		deleteBtn.type = "button";
+		deleteBtn.className = "history-action-btn history-delete-btn";
+		deleteBtn.setAttribute("aria-label", "Удалить акт");
+		deleteBtn.textContent = "🗑";
+		deleteBtn.addEventListener("click", function (event) {
+			event.stopPropagation();
+			if (entry.remote) {
+				deleteRemoteAct(entry.id);
+			} else {
+				deleteLocalHistoryEntry(entry.id);
+			}
+		});
+
+		actions.appendChild(createBtn);
+		actions.appendChild(deleteBtn);
 		row.appendChild(dateDiv);
 		row.appendChild(textDiv);
-		row.addEventListener("click", function () {
-			loadActHistoryEntry(index);
-		});
+		row.appendChild(actions);
 		list.appendChild(row);
 	});
 }
 
 function openActHistoryModal() {
-	renderActHistory();
 	document.getElementById("actHistoryModal").classList.add("active");
+	refreshActHistory();
 }
 
 function closeActHistoryModal() {
@@ -197,47 +339,6 @@ function parsePriceKop(raw) {
 
 function showError(message) {
 	document.getElementById("error-message").textContent = message;
-}
-
-async function loadActFromUrl() {
-	const param = new URLSearchParams(window.location.search).get("act");
-	if (!param) return;
-	try {
-		let b64 = param.replace(/-/g, "+").replace(/_/g, "/");
-		while (b64.length % 4) b64 += "=";
-		const bin = atob(b64);
-		const bytes = Uint8Array.from(bin, function (c) {
-			return c.charCodeAt(0);
-		});
-		if (typeof DecompressionStream === "undefined") {
-			throw new Error("DecompressionStream не поддерживается");
-		}
-		const stream = new Blob([bytes])
-			.stream()
-			.pipeThrough(new DecompressionStream("deflate"));
-		const jsonBytes = new Uint8Array(
-			await new Response(stream).arrayBuffer(),
-		);
-		const data = JSON.parse(new TextDecoder().decode(jsonBytes));
-		const rawItems = Array.isArray(data.i) ? data.i : [];
-		actItems = [];
-		rawItems.forEach(function (raw) {
-			if (!Array.isArray(raw) || raw.length < 3) return;
-			const name = String(raw[0] || "").trim();
-			const qty = parseInt(raw[1], 10);
-			const priceKop = parseInt(raw[2], 10);
-			if (!name || !(qty >= 1)) return;
-			if (!(priceKop >= 0)) return;
-			actItems.push({ name: name, qty: qty, priceKop: priceKop });
-		});
-		const header = document.querySelector(".header");
-		if (header) {
-			header.textContent = "🧾 Редактирование акта";
-		}
-	} catch (e) {
-		console.error("Ошибка загрузки акта из ссылки:", e);
-		showError("Не удалось загрузить акт для редактирования.");
-	}
 }
 
 function renderItems() {
@@ -367,7 +468,13 @@ function sendAct() {
 	};
 
 	saveActToHistory();
-	Telegram.WebApp.sendData(JSON.stringify(data));
+	try {
+		Telegram.WebApp.sendData(JSON.stringify(data));
+	} catch (e) {
+		console.error("Ошибка отправки акта:", e);
+		showError("Не удалось отправить акт. Откройте форму заново из меню бота.");
+		return;
+	}
 	Telegram.WebApp.close();
 }
 
@@ -456,11 +563,17 @@ document.addEventListener("DOMContentLoaded", async function () {
 		}
 	});
 
-	await loadActFromUrl();
-
 	const openHistoryBtn = document.getElementById("openActHistoryBtn");
 	if (openHistoryBtn) {
 		openHistoryBtn.addEventListener("click", openActHistoryModal);
+	}
+	const historySearchInput = document.getElementById("actHistorySearch");
+	if (historySearchInput) {
+		historySearchInput.addEventListener("input", function () {
+			historySearchQuery = historySearchInput.value;
+			clearTimeout(historySearchTimer);
+			historySearchTimer = setTimeout(refreshActHistory, 300);
+		});
 	}
 	const closeHistoryBtn = document.getElementById(
 		"closeActHistoryBtn",

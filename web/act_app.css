@@ -120,3 +120,51 @@
 	padding: 10px 0;
 	border-top: 1px solid var(--tg-theme-hint-color, var(--original-border-color));
 }
+
+.act-history-search-wrap {
+	padding: 0 16px 10px;
+}
+
+.act-history-search {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 8px 10px;
+	border-radius: 8px;
+	border: 1px solid var(--tg-theme-hint-color, var(--original-border-color));
+	background-color: var(--tg-theme-bg-color, var(--original-background-color));
+	color: var(--tg-theme-text-color, var(--original-text-color));
+	font-size: 14px;
+}
+
+.history-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.history-action-btn {
+	width: auto;
+	flex: none;
+	padding: 5px 10px;
+	font-size: 13px;
+	border-radius: 8px;
+	border: 1px solid var(--tg-theme-hint-color, var(--original-border-color));
+	background-color: var(
+		--tg-theme-secondary-bg-color,
+		var(--original-secondary-color)
+	);
+	color: var(--tg-theme-link-color, var(--original-primary-color));
+	cursor: pointer;
+}
+
+.history-action-btn:active {
+	opacity: 0.7;
+}
+
+.history-delete-btn {
+	color: var(
+		--tg-theme-destructive-text-color,
+		var(--original-destructive-color)
+	);
+}

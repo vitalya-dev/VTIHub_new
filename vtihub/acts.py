@@ -7,12 +7,12 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
 import logging
 import os
 import re
-import zlib
+
+import aiohttp
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -23,7 +23,6 @@ from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
-    WebAppInfo,
 )
 
 from .formatting import escape_html
@@ -142,21 +141,45 @@ def parse_act_json_bytes(data: bytes) -> Act:
     return parse_act_payload(raw)
 
 
-def encode_act_param(act: Act) -> str:
-    """Сжать акт в компактную строку для query-параметра страницы редактирования."""
-    compact = {
-        "d": act.date,
-        "i": [[item.name, item.qty, item.price_kop] for item in act.items],
+SAVE_ACT_TIMEOUT = 10.0
+
+
+async def save_act_to_db(
+    acts_url: str,
+    act: Act,
+    operator_id: int,
+    operator_name: str,
+) -> bool:
+    """Сохранить акт в базу D1 через воркер. Ошибки не критичны для отправки."""
+    if not acts_url:
+        logger.warning("Сохранение акта в базу не настроено (VTIHUB_ACTS_URL).")
+        return False
+
+    endpoint = acts_url.rstrip("/") + "/acts"
+    payload = {
+        "date": act.date,
+        "operator": operator_name,
+        "items": [
+            {"name": item.name, "qty": item.qty, "price_kop": item.price_kop}
+            for item in act.items
+        ],
     }
-    raw = json.dumps(compact, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    packed = zlib.compress(raw, 9)
-    return base64.urlsafe_b64encode(packed).decode("ascii").rstrip("=")
-
-
-def build_edit_url(act: Act, act_app_url: str) -> str:
-    """URL Web App для правки акта: та же страница, данные в query-параметре ``act``."""
-    sep = "&" if "?" in act_app_url else "?"
-    return f"{act_app_url}{sep}act={encode_act_param(act)}"
+    timeout = aiohttp.ClientTimeout(total=SAVE_ACT_TIMEOUT)
+    try:
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.post(endpoint, json=payload) as response:
+                if response.status != 200:
+                    details = (await response.text())[:200]
+                    logger.warning(
+                        "Воркер не сохранил акт (HTTP %s): %s",
+                        response.status,
+                        details,
+                    )
+                    return False
+        return True
+    except Exception as e:
+        logger.warning("Не удалось сохранить акт в базу: %s", e)
+        return False
 
 
 def build_act_caption(act: Act, operator_name: str) -> str:
@@ -177,12 +200,8 @@ def build_act_caption(act: Act, operator_name: str) -> str:
     return "\n".join(lines)
 
 
-def build_act_keyboard(edit_url: str = "") -> InlineKeyboardMarkup:
+def build_act_keyboard() -> InlineKeyboardMarkup:
     buttons = [InlineKeyboardButton(text="🖨️ Печать", callback_data="print_act")]
-    if edit_url:
-        buttons.append(
-            InlineKeyboardButton(text="✏️ Редактировать", web_app=WebAppInfo(url=edit_url))
-        )
     return InlineKeyboardMarkup(inline_keyboard=[buttons])
 
 

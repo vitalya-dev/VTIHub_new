@@ -24,8 +24,8 @@ from .acts import (
     act_to_json_bytes,
     build_act_caption,
     build_act_keyboard,
-    build_edit_url,
     parse_act_payload,
+    save_act_to_db,
 )
 from .config import Settings
 from .formatting import escape_html, format_phone_number, get_phone_hashtag
@@ -89,10 +89,18 @@ def register_handlers(dp, settings: Settings) -> None:
                     await message.answer(f"❌ {escape_html(str(e))}")
                     return
                 caption = build_act_caption(act, operator_name)
-                edit_url = build_edit_url(act, settings.act_app_url)
-                if len(edit_url) > 4000:
-                    logger.warning("Слишком длинный URL правки акта (%s), кнопка скрыта", len(edit_url))
-                    edit_url = ""
+                saved = await save_act_to_db(
+                    settings.acts_url,
+                    act,
+                    user.id,
+                    operator_name,
+                )
+                if saved:
+                    logger.info(
+                        "Акт сохранён в базу: %s, позиций: %s",
+                        act.date,
+                        len(act.items),
+                    )
                 stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                 document = BufferedInputFile(
                     act_to_json_bytes(act), filename=f"act_{stamp}.json"
@@ -100,7 +108,7 @@ def register_handlers(dp, settings: Settings) -> None:
                 await message.answer_document(
                     document=document,
                     caption=caption,
-                    reply_markup=build_act_keyboard(edit_url),
+                    reply_markup=build_act_keyboard(),
                     disable_web_page_preview=True,
                 )
                 return
