@@ -365,6 +365,13 @@ function renderItems() {
 		const row = document.createElement("div");
 		row.className = "act-item";
 
+		const main = document.createElement("div");
+		main.className = "act-item-main";
+
+		const num = document.createElement("div");
+		num.className = "act-item-num";
+		num.textContent = String(index + 1);
+
 		const info = document.createElement("div");
 		info.className = "act-item-info";
 
@@ -376,40 +383,14 @@ function renderItems() {
 		calc.className = "act-item-calc";
 		calc.textContent =
 			`${item.qty} × ${formatMoney(item.priceKop)} = ` +
-			`${formatMoney(item.qty * item.priceKop)} руб.`;
+			`${formatMoney(item.qty * item.priceKop)} ₽`;
 
 		info.appendChild(name);
 		info.appendChild(calc);
 
-		const reorder = document.createElement("div");
-		reorder.className = "act-item-reorder";
-
-		const upBtn = document.createElement("button");
-		upBtn.type = "button";
-		upBtn.className = "act-item-btn act-item-move";
-		upBtn.setAttribute("aria-label", "Переместить выше");
-		upBtn.textContent = "↑";
-		upBtn.disabled = index === 0;
-		upBtn.addEventListener("click", function () {
-			moveItem(index, -1);
-		});
-
-		const downBtn = document.createElement("button");
-		downBtn.type = "button";
-		downBtn.className = "act-item-btn act-item-move";
-		downBtn.setAttribute("aria-label", "Переместить ниже");
-		downBtn.textContent = "↓";
-		downBtn.disabled = index === actItems.length - 1;
-		downBtn.addEventListener("click", function () {
-			moveItem(index, 1);
-		});
-
-		reorder.appendChild(upBtn);
-		reorder.appendChild(downBtn);
-
 		const removeBtn = document.createElement("button");
 		removeBtn.type = "button";
-		removeBtn.className = "act-item-btn act-item-remove";
+		removeBtn.className = "act-item-remove";
 		removeBtn.setAttribute("aria-label", "Удалить позицию");
 		removeBtn.textContent = "✕";
 		removeBtn.addEventListener("click", function () {
@@ -417,9 +398,36 @@ function renderItems() {
 			renderItems();
 		});
 
-		row.appendChild(reorder);
-		row.appendChild(info);
-		row.appendChild(removeBtn);
+		main.appendChild(num);
+		main.appendChild(info);
+		main.appendChild(removeBtn);
+
+		const moveBar = document.createElement("div");
+		moveBar.className = "act-item-movebar";
+
+		const upBtn = document.createElement("button");
+		upBtn.type = "button";
+		upBtn.className = "act-item-move";
+		upBtn.textContent = "↑ Выше";
+		upBtn.disabled = index === 0;
+		upBtn.addEventListener("click", function () {
+			moveItem(index, -1);
+		});
+
+		const downBtn = document.createElement("button");
+		downBtn.type = "button";
+		downBtn.className = "act-item-move";
+		downBtn.textContent = "↓ Ниже";
+		downBtn.disabled = index === actItems.length - 1;
+		downBtn.addEventListener("click", function () {
+			moveItem(index, 1);
+		});
+
+		moveBar.appendChild(upBtn);
+		moveBar.appendChild(downBtn);
+
+		row.appendChild(main);
+		row.appendChild(moveBar);
 		list.appendChild(row);
 	});
 
